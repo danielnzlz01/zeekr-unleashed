@@ -132,7 +132,8 @@ fun VehicleScreen(
 
     val status by deps.vehicleState.state.collectAsState()
     val cfg by deps.config.config.collectAsState()
-    val caps by deps.capabilities.state.collectAsState()
+    val capabilitySnapshot by deps.capabilities.state.collectAsState()
+    val caps = capabilitySnapshot.forVehicle(cfg.vin)
     val bridgeStore = remember(ctx) { com.openzeekr.app.carbridge.CarBridgeStore.get(ctx) }
     val liveStatus by bridgeStore.liveStatus.collectAsState()
     val ntfyCfg by remember(ctx) { com.openzeekr.app.sentryntfy.SentryNtfyStore.get(ctx).state }.collectAsState()

@@ -58,7 +58,9 @@ fun SmartClimateSection(
     val context = LocalContext.current
     val store = remember(context) { SmartClimateStore.get(context) }
     val cfg by store.state.collectAsState()
-    val caps by deps.capabilities.state.collectAsState()
+    val appCfg by deps.config.config.collectAsState()
+    val capabilitySnapshot by deps.capabilities.state.collectAsState()
+    val caps = capabilitySnapshot.forVehicle(appCfg.vin)
 
     val targetStr = SmartClimateStore.formatCompactTemp(cfg.targetTempC)
     val isActive = cfg.activeMode != SmartClimateStore.Mode.OFF

@@ -198,7 +198,7 @@ object CarRemoteActions {
             }
             val curSafety = deps.vehicleState.state.value?.additionalVehicleStatus?.drivingSafetyStatus
             val trunkOpen = curSafety?.trunkOpenStatus?.let { it.isNotBlank() && it != "0" } == true
-            if (trunkOpen && deps.capabilities.state.value.tailgate) {
+            if (trunkOpen && deps.capabilities.state.value.forVehicle(deps.config.current().vin).tailgate) {
                 if (CloudCommandChain.sendCommand(deps.control, Command.TRUNK_LOCK, minGapMs = 2_500L) is CallResult.Ok) {
                     steps += "trunk"
                     // Powered tailgate takes several seconds to latch before LOCK can succeed cleanly.
@@ -402,7 +402,7 @@ object CarRemoteActions {
                 CloudCommandChain.sendCommand(deps.control, Command.WINDOW_CLOSE, minGapMs = 1_500L)
                 val safety = deps.vehicleState.state.value?.additionalVehicleStatus?.drivingSafetyStatus
                 val trunkOpen = safety?.trunkOpenStatus?.let { it.isNotBlank() && it != "0" } == true
-                if (trunkOpen && deps.capabilities.state.value.tailgate) {
+                if (trunkOpen && deps.capabilities.state.value.forVehicle(deps.config.current().vin).tailgate) {
                     CloudCommandChain.sendCommand(deps.control, Command.TRUNK_LOCK, minGapMs = 2_000L)
                 }
                 CloudCommandChain.sendSerialized("QA_CLOSE_DOORS_LOCK", minGapMs = 2_000L) {
