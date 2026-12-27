@@ -245,8 +245,7 @@ class SentryStatusRefreshWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         CarNotifier.ensureChannels(applicationContext)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.sentry_lock_widget_label))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)

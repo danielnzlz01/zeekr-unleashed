@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.openzeekr.app.util.CarNotifier
 import androidx.core.app.NotificationManagerCompat
 import com.openzeekr.app.DepsHolder
 import com.openzeekr.app.config.ConfigStore
@@ -140,8 +141,7 @@ object ForceUnlockManager {
         if (!canFullScreen)
             Logx.w("forceunlock", "USE_FULL_SCREEN_INTENT not granted (Android 14+) - combo launch may not auto-appear")
 
-        val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_logo)
+        val n = CarNotifier.newBuilder(ctx, CHANNEL_ID)
             .setContentTitle("Car control ready")
             .setContentText("Double-press volume up to unlock the car, volume down to lock.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)

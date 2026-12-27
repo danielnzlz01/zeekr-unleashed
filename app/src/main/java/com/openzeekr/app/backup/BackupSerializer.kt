@@ -2,10 +2,14 @@ package com.openzeekr.app.backup
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.openzeekr.app.applang.AppLanguageManager
 import com.openzeekr.app.autosunshade.AutoSunshadeStore
 import com.openzeekr.app.btautosentry.BtAutoSentryStore
 import com.openzeekr.app.carbridge.CarBridgeStore
 import com.openzeekr.app.carlogs.CarLogsStore
+import com.openzeekr.app.config.ConfigStore
+import com.openzeekr.app.config.GeoZone
+import com.openzeekr.app.config.SecretsConfig
 import com.openzeekr.app.foldable.FoldableUiStore
 import com.openzeekr.app.overheat.CabinOverheatStore
 import com.openzeekr.app.parkeddrain.ParkedDrainStore
@@ -21,6 +25,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -95,6 +100,8 @@ object BackupSerializer {
         exportedAtMs: Long = System.currentTimeMillis(),
         dataFiles: Map<String, String> = emptyMap(),
         devBridgeSection: JsonObject? = null,
+        userPrefsSection: JsonObject? = null,
+        appLanguage: String? = null,
     ): String = buildJsonObject {
         put("formatVersion", FORMAT_VERSION)
         put("exportedAtMs", exportedAtMs)
@@ -131,7 +138,100 @@ object BackupSerializer {
         if (devBridgeSection != null) {
             put("devBridge", devBridgeSection)
         }
+        if (userPrefsSection != null) {
+            put("userPrefs", userPrefsSection)
+        }
+        if (appLanguage != null) {
+            put("appLanguage", appLanguage)
+        }
     }.toString()
+
+    /**
+     * Pure R8-safe serializer for the allowlisted NON-SECRET user preferences stored inside
+     * [SecretsConfig] (Trusted Areas, proximity exclusion zones, theme, units, nickname,
+     * charge limit, proximity sensitivity/calibration, and toggles).
+     *
+     * NEVER includes Zeekr credentials, session tokens, VIN, account identifiers, or BLE keys.
+     */
+    internal fun encodeUserPrefs(cfg: SecretsConfig): JsonObject = buildJsonObject {
+        put("sentryExclusionZones", encodeGeoZones(cfg.sentryExclusionZones))
+        put("proximityExclusionZones", encodeGeoZones(cfg.proximityExclusionZones))
+        put("theme", cfg.theme)
+        put("pressureUnit", cfg.pressureUnit)
+        put("tempUnit", cfg.tempUnit)
+        put("distanceUnit", cfg.distanceUnit)
+        if (cfg.carNickname.isNotBlank()) put("carNickname", cfg.carNickname)
+        put("chargeLimitPct", cfg.chargeLimitPct)
+        put("autoSentryOnLock", cfg.autoSentryOnLock)
+        put("presenceOffloadEnabled", cfg.presenceOffloadEnabled)
+        put("proximitySensitivity", cfg.proximitySensitivity)
+        put("lockSensitivity", cfg.lockSensitivity)
+        put("calibNearRssi", cfg.calibNearRssi)
+        put("calibFarRssi", cfg.calibFarRssi)
+        put("calibInsideRssi", cfg.calibInsideRssi)
+        put("forceUnlockKeyCombo", cfg.forceUnlockKeyCombo)
+        put("devMode", cfg.devMode)
+    }
+
+    /** Pure R8-safe merger that applies only allowlisted non-secret fields onto [cur]. */
+    internal fun applyUserPrefs(cur: SecretsConfig, obj: JsonObject): SecretsConfig {
+        val sentryZones = (obj["sentryExclusionZones"] as? JsonArray)?.let(::decodeGeoZones)
+            ?: cur.sentryExclusionZones
+        val proxZones = (obj["proximityExclusionZones"] as? JsonArray)?.let(::decodeGeoZones)
+            ?: cur.proximityExclusionZones
+        return cur.copy(
+            sentryExclusionZones = sentryZones,
+            proximityExclusionZones = proxZones,
+            theme = (obj["theme"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.theme,
+            pressureUnit = (obj["pressureUnit"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.pressureUnit,
+            tempUnit = (obj["tempUnit"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.tempUnit,
+            distanceUnit = (obj["distanceUnit"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.distanceUnit,
+            carNickname = (obj["carNickname"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.carNickname,
+            chargeLimitPct = (obj["chargeLimitPct"] as? JsonPrimitive)?.intOrNull?.coerceIn(50, 100) ?: cur.chargeLimitPct,
+            autoSentryOnLock = (obj["autoSentryOnLock"] as? JsonPrimitive)?.booleanOrNull ?: cur.autoSentryOnLock,
+            presenceOffloadEnabled = (obj["presenceOffloadEnabled"] as? JsonPrimitive)?.booleanOrNull ?: cur.presenceOffloadEnabled,
+            proximitySensitivity = (obj["proximitySensitivity"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.proximitySensitivity,
+            lockSensitivity = (obj["lockSensitivity"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.lockSensitivity,
+            calibNearRssi = (obj["calibNearRssi"] as? JsonPrimitive)?.intOrNull ?: cur.calibNearRssi,
+            calibFarRssi = (obj["calibFarRssi"] as? JsonPrimitive)?.intOrNull ?: cur.calibFarRssi,
+            calibInsideRssi = (obj["calibInsideRssi"] as? JsonPrimitive)?.intOrNull ?: cur.calibInsideRssi,
+            forceUnlockKeyCombo = (obj["forceUnlockKeyCombo"] as? JsonPrimitive)?.booleanOrNull ?: cur.forceUnlockKeyCombo,
+            devMode = (obj["devMode"] as? JsonPrimitive)?.booleanOrNull ?: cur.devMode,
+        )
+    }
+
+    private fun encodeGeoZones(zones: List<GeoZone>): JsonArray = buildJsonArray {
+        for (z in zones) {
+            if (!z.lat.isFinite() || !z.lng.isFinite() || !z.radiusMeters.isFinite() || z.radiusMeters <= 0.0) continue
+            add(
+                buildJsonObject {
+                    put("name", z.name)
+                    put("lat", z.lat)
+                    put("lng", z.lng)
+                    put("radiusMeters", z.radiusMeters)
+                },
+            )
+        }
+    }
+
+    private fun decodeGeoZones(arr: JsonArray): List<GeoZone> = buildList {
+        for (el in arr) {
+            val obj = el as? JsonObject ?: continue
+            val lat = (obj["lat"] as? JsonPrimitive)?.doubleOrNull ?: continue
+            val lng = (obj["lng"] as? JsonPrimitive)?.doubleOrNull ?: continue
+            val radius = (obj["radiusMeters"] as? JsonPrimitive)?.doubleOrNull ?: 150.0
+            if (!lat.isFinite() || !lng.isFinite() || !radius.isFinite() || radius <= 0.0) continue
+            val name = (obj["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            add(GeoZone(name = name, lat = lat, lng = lng, radiusMeters = radius))
+        }
+    }
+
+    /** Resolves restored language tag from top-level `appLanguage` or legacy `openzeekr_app_language.prefs`. */
+    internal fun resolveRestoredLanguageTag(decoded: DecodedBackup): String? {
+        if (decoded.appLanguage != null) return AppLanguageManager.normalizeTag(decoded.appLanguage)
+        val legacy = decoded.prefs["openzeekr_app_language.prefs"]?.get("lang_tag") as? String
+        return legacy?.let { AppLanguageManager.normalizeTag(it) }
+    }
 
     internal fun encodeEntry(value: Any?): JsonObject? = when (value) {
         is String -> buildJsonObject { put("t", "s"); put("v", value) }
@@ -152,6 +252,8 @@ object BackupSerializer {
         val sentryNtfy: JsonObject?,
         val files: Map<String, String> = emptyMap(),
         val devBridge: JsonObject? = null,
+        val userPrefs: JsonObject? = null,
+        val appLanguage: String? = null,
     )
 
     /** Pure decoder/validator for unit tests & live restore. */
@@ -198,16 +300,20 @@ object BackupSerializer {
         }
         val ntfyObj = root["sentryNtfy"] as? JsonObject
         val devBridgeObj = root["devBridge"] as? JsonObject
+        val userPrefsObj = root["userPrefs"] as? JsonObject
+        val appLanguage = (root["appLanguage"] as? JsonPrimitive)?.contentOrNull
         return DecodedBackup(
             formatVersion = ver,
             prefs = decodedPrefs,
             sentryNtfy = ntfyObj,
             files = decodedFiles,
             devBridge = devBridgeObj,
+            userPrefs = userPrefsObj,
+            appLanguage = appLanguage,
         )
     }
 
-    /** Exports all allowlisted OpenZeekr preferences, histories, `ntfy`, and Dev Bridge settings as JSON. */
+    /** Exports all allowlisted OpenZeekr preferences, histories, `ntfy`, Dev Bridge, non-secret `SecretsConfig` prefs, and app language as JSON. */
     fun exportAll(context: Context): String {
         val appCtx = context.applicationContext
         val prefMaps = LinkedHashMap<String, Map<String, Any?>>()
@@ -244,10 +350,19 @@ object BackupSerializer {
                 put("targetRepo", devCfg.targetRepo)
             }
         } else null
-        return encodePayload(prefMaps, ntfySection, dataFiles = dataFiles, devBridgeSection = devBridgeSection)
+        val userPrefsSection = runCatching { encodeUserPrefs(ConfigStore.get(appCtx).current()) }.getOrNull()
+        val appLanguage = runCatching { AppLanguageManager.getSelectedTag(appCtx) }.getOrNull()
+        return encodePayload(
+            prefMaps = prefMaps,
+            ntfySection = ntfySection,
+            dataFiles = dataFiles,
+            devBridgeSection = devBridgeSection,
+            userPrefsSection = userPrefsSection,
+            appLanguage = appLanguage,
+        )
     }
 
-    /** Restores a previously exported backup JSON into allowlisted stores + `SentryNtfyStore` + `DevBridgeStore` and reloads live state. */
+    /** Restores a previously exported backup JSON into allowlisted stores + `SentryNtfyStore` + `DevBridgeStore` + non-secret `ConfigStore` prefs + `AppLanguageManager` and reloads live state. */
     fun importAll(context: Context, rawJson: String): BackupRestoreResult {
         val decoded = decodePayload(rawJson)
             ?: return BackupRestoreResult(ok = false, error = "Invalid or unsupported ZeekrUnleashed backup file")
@@ -323,8 +438,26 @@ object BackupSerializer {
             }
         }
 
+        decoded.userPrefs?.let { up ->
+            runCatching {
+                ConfigStore.get(appCtx).update { cur -> applyUserPrefs(cur, up) }
+                sections++
+                keys += up.size
+            }
+        }
+
         // Refresh in-memory StateFlow caches so restored settings & logs take effect immediately.
         reloadSingletonStores(appCtx)
+
+        // Apply per-app language via LocaleManager (Android 13+) / prefs (Android 8-12) so English/Spanish
+        // restores immediately instead of reverting to System default.
+        resolveRestoredLanguageTag(decoded)?.let { langTag ->
+            runCatching {
+                AppLanguageManager.applyLanguage(context, langTag)
+                sections++
+                keys++
+            }
+        }
 
         return BackupRestoreResult(ok = true, restoredSections = sections, restoredKeys = keys)
     }

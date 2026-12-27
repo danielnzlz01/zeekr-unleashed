@@ -60,8 +60,7 @@ class ParkGateWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         CarNotifier.ensureChannels(applicationContext)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.parkgate_notif_checking_title))
             .setContentText(applicationContext.getString(R.string.parkgate_notif_checking_body))
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -826,8 +825,7 @@ class ParkGateWorker(
             deviceLabel,
             formatWaitLabel(extWaitMin),
         )
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.parkgate_moving_no_phone_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -866,8 +864,7 @@ class ParkGateWorker(
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -899,8 +896,7 @@ class ParkGateWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val body = applicationContext.getString(R.string.valet_notif_lock_failed_body, deviceLabel, reason)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.valet_notif_lock_failed_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -941,8 +937,7 @@ class ParkGateWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val body = applicationContext.getString(R.string.valet_notif_ask_body, settledMin)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.valet_notif_ask_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -966,8 +961,7 @@ class ParkGateWorker(
             Intent(applicationContext, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -1113,8 +1107,7 @@ class ParkGateWorker(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val body = appCtx.getString(R.string.valet_notif_active_body, deviceLabel, cfg.settledDelayMin)
-            val notif = NotificationCompat.Builder(appCtx, CarNotificationCategory.SECURITY.channelId)
-                .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+            val notif = CarNotifier.newBuilder(appCtx, CarNotificationCategory.SECURITY.channelId)
                 .setContentTitle(appCtx.getString(R.string.valet_notif_active_title))
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))

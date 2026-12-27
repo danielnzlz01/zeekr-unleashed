@@ -50,8 +50,7 @@ class AutoSunshadeWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         CarNotifier.ensureChannels(applicationContext)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.auto_sunshade_notif_running_title))
             .setContentText(applicationContext.getString(R.string.auto_sunshade_notif_running_body))
             .setPriority(NotificationCompat.PRIORITY_MIN)

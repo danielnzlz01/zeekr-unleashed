@@ -614,27 +614,45 @@ internal fun SmartReadyToDriveSection(
         }
     }
 
+    val applyDefaultProfileOnStart =
+        com.openzeekr.app.carbridge.CarBridgeStore.sanitizeDriveMode(bridge.defaultDriveMode) != "off"
+    fun setApplyProfileOnStart(enabled: Boolean) {
+        val targetMode = if (enabled) bridge.driveProfiles.defaultProfile.accel else "off"
+        updateLocal {
+            it.copy(
+                defaultDriveMode = targetMode,
+                defaultComfortOnConnect = targetMode == "comfort",
+            )
+        }
+    }
+    fun onUpdateDriveProfiles(next: com.openzeekr.app.carbridge.DriveProfilesConfig) {
+        updateLocal { cur ->
+            val enabled = com.openzeekr.app.carbridge.CarBridgeStore.sanitizeDriveMode(cur.defaultDriveMode) != "off"
+            val syncedMode = if (enabled) next.defaultProfile.accel else "off"
+            cur.copy(
+                driveProfiles = next,
+                defaultDriveMode = syncedMode,
+                defaultComfortOnConnect = syncedMode == "comfort",
+            )
+        }
+    }
+
     if (Brand.isStudio) {
         StudioCard(modifier) {
             StudioCardTitle(
                 stringResource(R.string.rtd_title),
                 stringResource(R.string.rtd_sub),
             )
-            DefaultDriveModeSelector(
-                selectedMode = bridge.defaultDriveMode,
-                onSelect = { mode ->
-                    updateLocal {
-                        it.copy(
-                            defaultDriveMode = mode,
-                            defaultComfortOnConnect = mode == "comfort",
-                        )
-                    }
-                },
+            StudioSwitchRow(
+                title = stringResource(R.string.rtd_drive_mode_title),
+                checked = applyDefaultProfileOnStart,
+                subtitle = stringResource(R.string.rtd_drive_mode_sub),
+                onCheckedChange = ::setApplyProfileOnStart,
             )
             StudioDivider()
             DriveProfilesEditor(
                 profiles = bridge.driveProfiles,
-                onUpdate = { next -> updateLocal { it.copy(driveProfiles = next) } },
+                onUpdate = ::onUpdateDriveProfiles,
             )
             StudioDivider()
             StudioSwitchRow(
@@ -671,20 +689,15 @@ internal fun SmartReadyToDriveSection(
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeader(stringResource(R.string.rtd_title))
             CockpitCard {
-                DefaultDriveModeSelector(
-                    selectedMode = bridge.defaultDriveMode,
-                    onSelect = { mode ->
-                        updateLocal {
-                            it.copy(
-                                defaultDriveMode = mode,
-                                defaultComfortOnConnect = mode == "comfort",
-                            )
-                        }
-                    },
+                ClassicToggle(
+                    title = stringResource(R.string.rtd_drive_mode_title),
+                    subtitle = stringResource(R.string.rtd_drive_mode_sub),
+                    checked = applyDefaultProfileOnStart,
+                    onChange = ::setApplyProfileOnStart,
                 )
                 DriveProfilesEditor(
                     profiles = bridge.driveProfiles,
-                    onUpdate = { next -> updateLocal { it.copy(driveProfiles = next) } },
+                    onUpdate = ::onUpdateDriveProfiles,
                 )
                 ClassicToggle(
                     title = stringResource(R.string.rtd_climate_handoff_title),
@@ -817,70 +830,6 @@ private fun DriveProfilesEditor(
             LevelRow("Damping", currentSpec.damp) { v -> updateActive { it.copy(damp = v) } }
             LevelRow("Brake Assistance", currentSpec.brake, note = "(applies at 0 km/h in Drive)") { v ->
                 updateActive { it.copy(brake = v) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DefaultDriveModeSelector(
-    selectedMode: String,
-    onSelect: (String) -> Unit,
-) {
-    val active = com.openzeekr.app.carbridge.CarBridgeStore.sanitizeDriveMode(selectedMode)
-    val options = listOf(
-        "off" to stringResource(R.string.rtd_drive_mode_off),
-        "comfort" to stringResource(R.string.rtd_drive_mode_comfort),
-        "standard" to stringResource(R.string.rtd_drive_mode_standard),
-        "sport" to stringResource(R.string.rtd_drive_mode_sport),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.rtd_drive_mode_title),
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Brand.text,
-        )
-        Text(
-            text = stringResource(R.string.rtd_drive_mode_sub),
-            fontSize = 11.5.sp,
-            color = Brand.muted,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            options.forEach { (wire, label) ->
-                val isSelected = active == wire
-                val shape = RoundedCornerShape(10.dp)
-                val accentTint = when (wire) {
-                    "sport" -> Brand.energy
-                    "comfort" -> Brand.good
-                    "standard" -> Brand.accent
-                    else -> Brand.muted
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(shape)
-                        .background(if (isSelected) Brand.tint(accentTint) else Brand.surface2)
-                        .border(
-                            width = if (isSelected) 1.2.dp else 0.7.dp,
-                            color = if (isSelected) accentTint else Brand.cardBorder,
-                            shape = shape,
-                        )
-                        .clickable { onSelect(wire) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) accentTint else Brand.text,
-                        maxLines = 1,
-                    )
-                }
             }
         }
     }

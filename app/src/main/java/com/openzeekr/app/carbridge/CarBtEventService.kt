@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.openzeekr.app.util.CarNotifier
 import androidx.core.app.NotificationManagerCompat
 import com.openzeekr.app.R
 import com.openzeekr.app.carlogs.CarLogsSyncWorker
@@ -223,8 +224,7 @@ class CarBtEventService : Service() {
                 nm.createNotificationChannel(ch)
             }
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        return CarNotifier.newBuilder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.car_bt_event_notif_title))
             .setContentText(getString(R.string.car_bt_event_notif_body))
             .setOngoing(true)
@@ -342,8 +342,7 @@ class CarBtEventService : Service() {
                     launchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                val notif = NotificationCompat.Builder(appCtx, VOICE_WAKE_CHANNEL_ID)
-                    .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+                val notif = CarNotifier.newBuilder(appCtx, VOICE_WAKE_CHANNEL_ID)
                     .setContentTitle("Jarvis is listening…")
                     .setContentText("Triggered from car touchscreen")
                     .setPriority(NotificationCompat.PRIORITY_HIGH)

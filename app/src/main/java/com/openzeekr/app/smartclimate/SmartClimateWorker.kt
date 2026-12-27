@@ -71,8 +71,7 @@ class SmartClimateWorker(
             }
             applicationContext.getString(titleRes, targetStr)
         }
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.VEHICLE.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.VEHICLE.channelId)
             .setContentTitle(titleText)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
@@ -634,8 +633,7 @@ class SmartClimateWorker(
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.VEHICLE.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.VEHICLE.channelId)
             .setContentTitle(applicationContext.getString(titleRes, targetStr))
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))

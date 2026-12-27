@@ -57,8 +57,7 @@ class SentryNtfyWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         CarNotifier.ensureChannels(applicationContext)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.sentry_ntfy_notif_syncing))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)
@@ -1163,8 +1162,7 @@ class SentryNtfyWorker(
 
             val effectiveSilent = if (event.isAlarm) false else silent
             fun createBaseBuilder(): NotificationCompat.Builder {
-                val b = NotificationCompat.Builder(appCtx, CarNotificationCategory.SECURITY.channelId)
-                    .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+                val b = CarNotifier.newBuilder(appCtx, CarNotificationCategory.SECURITY.channelId)
                     .setContentTitle(titleText)
                     .setContentText(bodyText)
                     .setAutoCancel(!showLoadingProgress)

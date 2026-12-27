@@ -692,13 +692,9 @@
     <string name="sentry_event_video_source_factory">Sentry de fábrica</string>
     <string name="sentry_event_video_source_evcam">Respaldo EVCam</string>
 
-    <!-- Smart Ready-to-Drive Default Drive Mode Selector -->
-    <string name="rtd_drive_mode_title">Modo de manejo al iniciar</string>
-    <string name="rtd_drive_mode_sub">Se aplica una vez por viaje (Valet siempre fuerza Comfort). Nunca interfiere con cambios manuales.</string>
-    <string name="rtd_drive_mode_off">Desact.</string>
-    <string name="rtd_drive_mode_comfort">Comfort</string>
-    <string name="rtd_drive_mode_standard">Normal</string>
-    <string name="rtd_drive_mode_sport">Sport</string>
+    <!-- Smart Ready-to-Drive Default Drive Profile Startup Toggle -->
+    <string name="rtd_drive_mode_title">Aplicar perfil Default al iniciar</string>
+    <string name="rtd_drive_mode_sub">Aplica tu perfil Default de abajo una vez por viaje (Valet siempre fuerza Comfort). Nunca interfiere con cambios manuales.</string>
 
     <!-- Guest Drive Trip Tag -->
     <string name="car_logs_guest_pill">Invitado</string>

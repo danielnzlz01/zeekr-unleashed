@@ -37,8 +37,7 @@ class CarBridgeSyncWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         CarNotifier.ensureChannels(applicationContext)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.VEHICLE.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.VEHICLE.channelId)
             .setContentTitle(applicationContext.getString(R.string.car_bridge_sync_triggered))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)
