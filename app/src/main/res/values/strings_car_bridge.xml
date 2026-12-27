@@ -8,7 +8,7 @@
     <string name="trackers_subtitle">Battery drain, trips &amp; charging insights</string>
 
     <!-- ===== Car Bridge Confirmed Settings Sync ===== -->
-    <string name="car_bridge_sync_title">Car Sync (ZeekrUnleashed Car)</string>
+    <string name="car_bridge_sync_title">Car Sync</string>
     <string name="car_bridge_sync_sub">Direct Bluetooth link in car · ntfy fallback remotely</string>
     <string name="car_bridge_sync_not_configured">Set up Sentry Camera Alerts (ntfy) in the Security tab to enable live car sync and telemetry.</string>
     <string name="car_bridge_sync_pill_synced">✓ Synced</string>
@@ -217,7 +217,7 @@
     <string name="telemetry_lbl_usb">USB Free</string>
     <string name="telemetry_lbl_gps">Car GPS</string>
     <string name="telemetry_lbl_cfg_ver">Synced Config</string>
-    <string name="telemetry_lbl_app_ver">Shortcut App</string>
+    <string name="telemetry_lbl_app_ver">Car App</string>
 
     <string name="telemetry_locked">Locked</string>
     <string name="telemetry_unlocked">Unlocked</string>

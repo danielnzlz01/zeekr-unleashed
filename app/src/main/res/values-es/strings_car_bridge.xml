@@ -7,7 +7,7 @@
     <string name="trackers_subtitle">Consumo estacionado, viajes e historial de carga</string>
 
     <!-- ===== Sincronización confirmada con el coche ===== -->
-    <string name="car_bridge_sync_title">Sincronización (ZeekrUnleashed Car)</string>
+    <string name="car_bridge_sync_title">Sincronización</string>
     <string name="car_bridge_sync_sub">Enlace Bluetooth directo en el coche · respaldo remoto por ntfy</string>
     <string name="car_bridge_sync_not_configured">Configura las alertas de cámara Centinela (ntfy) en Seguridad para activar la sincronización y telemetría en vivo.</string>
     <string name="car_bridge_sync_pill_synced">✓ Sincronizado</string>
@@ -216,7 +216,7 @@
     <string name="telemetry_lbl_usb">USB libre</string>
     <string name="telemetry_lbl_gps">GPS coche</string>
     <string name="telemetry_lbl_cfg_ver">Config sinc.</string>
-    <string name="telemetry_lbl_app_ver">App Shortcut</string>
+    <string name="telemetry_lbl_app_ver">App del Auto</string>
 
     <string name="telemetry_locked">Bloqueado</string>
     <string name="telemetry_unlocked">Desbloqueado</string>
