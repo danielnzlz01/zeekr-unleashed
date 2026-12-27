@@ -326,7 +326,28 @@ internal fun rememberResolvedLocationContext(
     val customLabels = remember(ctx, logsState.trips.size) { FrequentPlacesEngine.loadCustomLabels(ctx) }
     val spotOverrides = remember(ctx, logsState.trips.size) { FrequentPlacesEngine.loadSpotOverrides(ctx) }
     val hiddenSpots = remember(ctx, logsState.trips.size) { FrequentPlacesEngine.loadHiddenSpots(ctx) }
-    val discoveredPlaces = remember(logsState.trips, cfg.sentryExclusionZones, logsState.tariffs.batteryCapacityKwh, customLabels, spotOverrides, hiddenSpots) {
+    val grandfatheredIds = remember(ctx, logsState.trips.size, cfg.sentryExclusionZones, customLabels, spotOverrides, hiddenSpots) {
+        FrequentPlacesEngine.loadOrMigrateGrandfatheredIds(
+            context = ctx,
+            trips = logsState.trips,
+            trustedZones = cfg.sentryExclusionZones,
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+        )
+    }
+    val geocodedLabels by com.openzeekr.app.energy.FrequentPlaceGeocoder.labelsFlow.collectAsState()
+    LaunchedEffect(ctx) { com.openzeekr.app.energy.FrequentPlaceGeocoder.loadCachedLabels(ctx) }
+    val discoveredPlaces = remember(
+        logsState.trips,
+        cfg.sentryExclusionZones,
+        logsState.tariffs.batteryCapacityKwh,
+        customLabels,
+        spotOverrides,
+        hiddenSpots,
+        grandfatheredIds,
+        geocodedLabels,
+    ) {
         FrequentPlacesEngine.analyze(
             trips = logsState.trips,
             trustedZones = cfg.sentryExclusionZones,
@@ -334,7 +355,12 @@ internal fun rememberResolvedLocationContext(
             customLabels = customLabels,
             spotOverrides = spotOverrides,
             hiddenSpots = hiddenSpots,
+            grandfatheredIds = grandfatheredIds,
+            resolvedLabels = geocodedLabels,
         ).first
+    }
+    LaunchedEffect(discoveredPlaces, customLabels) {
+        com.openzeekr.app.energy.FrequentPlaceGeocoder.resolveMissingAsync(ctx, discoveredPlaces, customLabels)
     }
     val enclosingSpot = remember(pos, discoveredPlaces, enclosingTrustedZone) {
         if (pos == null || enclosingTrustedZone != null) null

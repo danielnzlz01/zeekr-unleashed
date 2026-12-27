@@ -90,12 +90,17 @@ object FrequentPlacesEngine {
     const val MIN_SPOT_RADIUS_M = 100.0
     const val DEFAULT_SPOT_RADIUS_M = 300.0
     const val MAX_SPOT_RADIUS_M = 1500.0
+    /** Minimum distinct visits required before a newly auto-discovered spot appears as a Frequent Place. */
+    const val MIN_VISITS_NEW_SPOT = 3
 
     private const val PREFS_LABELS = "oz_frequent_place_labels_v1"
     private const val PREFS_OVERRIDES = "oz_frequent_place_overrides_v1"
     private const val KEY_OVERRIDES_JSON = "overrides_json"
     private const val PREFS_HIDDEN = "oz_frequent_place_hidden_v1"
     private const val KEY_HIDDEN_JSON = "hidden_json"
+    const val PREFS_GRANDFATHERED = "oz_frequent_place_grandfathered_v1"
+    private const val KEY_GF_MIGRATED = "gf_migrated_v1"
+    private const val KEY_GF_IDS = "gf_ids"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -255,10 +260,61 @@ object FrequentPlacesEngine {
     }
 
     /**
-     * Discovers all places (Trusted Areas + pinned custom overrides + auto-clustered GPS endpoints
-     * with `>= 2` visits) and directional frequent `A -> B` routes.
+     * Loads the set of grandfathered auto-discovered spot IDs. On the very first call after upgrading
+     * to the 3-visit rule, snapshots all currently visible legacy auto-spots (`endpointCount >= 2`)
+     * so existing Frequent Places stay intact while every NEW place requires `>= 3` distinct visits.
+     */
+    fun loadOrMigrateGrandfatheredIds(
+        context: Context,
+        trips: List<TripLogEntry>,
+        trustedZones: List<GeoZone>,
+        customLabels: Map<String, String> = emptyMap(),
+        spotOverrides: List<FrequentSpotOverride> = emptyList(),
+        hiddenSpots: List<HiddenFrequentSpot> = emptyList(),
+    ): Set<String> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_GRANDFATHERED, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_GF_MIGRATED, false)) {
+            return prefs.getStringSet(KEY_GF_IDS, emptySet()).orEmpty().toSet()
+        }
+        val legacyIds = computeLegacySpotIds(trips, trustedZones, customLabels, spotOverrides, hiddenSpots)
+        prefs.edit()
+            .putBoolean(KEY_GF_MIGRATED, true)
+            .putStringSet(KEY_GF_IDS, legacyIds)
+            .apply()
+        return legacyIds
+    }
+
+    /** Pure helper returning legacy (`endpointCount >= 2`) auto-cluster IDs for one-time migration. */
+    internal fun computeLegacySpotIds(
+        trips: List<TripLogEntry>,
+        trustedZones: List<GeoZone>,
+        customLabels: Map<String, String> = emptyMap(),
+        spotOverrides: List<FrequentSpotOverride> = emptyList(),
+        hiddenSpots: List<HiddenFrequentSpot> = emptyList(),
+    ): Set<String> {
+        val (legacyPlaces, _) = analyze(
+            trips = trips,
+            trustedZones = trustedZones,
+            batteryCapacityKwh = 100.0,
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+            minVisits = 1,
+            legacyEndpointThreshold = 2,
+        )
+        return legacyPlaces
+            .filter { !it.isTrustedArea && !it.isCustomized }
+            .map { it.id }
+            .toSet()
+    }
+
+    /**
+     * Discovers all places (Trusted Areas + pinned custom overrides + grandfathered spots +
+     * auto-clustered GPS endpoints with `>= minVisits` distinct visits) and directional frequent
+     * `A -> B` routes.
      *
      * Matches **only** each completed trip's start and park-end coordinates (never mid-drive pass-bys).
+     * A single round-trip (`Home -> Place -> Home`) counts as **1** distinct visit at `Place`, not 2.
      * Spots listed in [hiddenSpots] are silently suppressed without deleting trip data.
      */
     fun analyze(
@@ -268,6 +324,10 @@ object FrequentPlacesEngine {
         customLabels: Map<String, String> = emptyMap(),
         spotOverrides: List<FrequentSpotOverride> = emptyList(),
         hiddenSpots: List<HiddenFrequentSpot> = emptyList(),
+        grandfatheredIds: Set<String> = emptySet(),
+        resolvedLabels: Map<String, String> = emptyMap(),
+        minVisits: Int = MIN_VISITS_NEW_SPOT,
+        legacyEndpointThreshold: Int? = null,
     ): Pair<List<DiscoveredPlace>, List<FrequentRouteSummary>> {
         val places = ArrayList<MutableCluster>()
         val overridesById = spotOverrides.associateBy { it.id }
@@ -290,6 +350,7 @@ object FrequentPlacesEngine {
                     latSum = z.lat,
                     lonSum = z.lng,
                     count = 0,
+                    distinctVisits = 0,
                     isTrustedArea = true,
                     isPinned = true,
                     isCustomized = ov != null,
@@ -310,6 +371,7 @@ object FrequentPlacesEngine {
                     latSum = ov.lat,
                     lonSum = ov.lon,
                     count = 0,
+                    distinctVisits = 0,
                     isTrustedArea = false,
                     isPinned = true,
                     isCustomized = true,
@@ -353,6 +415,7 @@ object FrequentPlacesEngine {
                     latSum = lat,
                     lonSum = lon,
                     count = 1,
+                    distinctVisits = 0,
                     isTrustedArea = false,
                     isPinned = false,
                     isCustomized = false,
@@ -376,6 +439,7 @@ object FrequentPlacesEngine {
                     latSum = 0.0,
                     lonSum = 0.0,
                     count = 1,
+                    distinctVisits = 0,
                     isTrustedArea = true,
                     isPinned = true,
                     isCustomized = false,
@@ -387,28 +451,44 @@ object FrequentPlacesEngine {
             return null
         }
 
-        // Process chronologically (oldest first) so auto-cluster anchor IDs stay stable as new trips arrive
+        // Process chronologically (oldest first) so auto-cluster anchor IDs stay stable and
+        // departing from the previous trip's destination never double-counts as a second visit.
         val chronological = trips.sortedBy { it.startSec }
         val tripEndpoints = ArrayList<Triple<TripLogEntry, MutableCluster, MutableCluster>>()
+        var prevDestId: String? = null
         for (t in chronological) {
             if (t.distKm < 0.5) continue
             val origin = assignEndpoint(t.startLat, t.startLon, t.startZone)
             val dest = assignEndpoint(t.endLat, t.endLon, t.endZone)
+            if (origin != null && origin.id != prevDestId) {
+                origin.distinctVisits++
+            }
+            if (dest != null && dest.id != origin?.id) {
+                dest.distinctVisits++
+            }
+            prevDestId = dest?.id
             if (origin != null && dest != null && origin.id != dest.id) {
                 tripEndpoints.add(Triple(t, origin, dest))
             }
         }
 
-        // Assign friendly labels to unnamed frequent auto-clusters (visitCount >= 2 or customized/trusted)
+        // Keep Trusted Areas, customized/renamed spots, grandfathered spots, and new spots meeting threshold
         var unnamedIdx = 1
         val discovered = places
-            .filter { it.id !in hiddenIds && (it.isTrustedArea || it.isCustomized || it.count >= 2) }
-            .sortedWith(compareByDescending<MutableCluster> { it.count }.thenBy { it.id })
+            .filter { c ->
+                if (c.id in hiddenIds) return@filter false
+                if (c.isTrustedArea || c.isCustomized || !customLabels[c.id].isNullOrBlank()) return@filter true
+                if (legacyEndpointThreshold != null) return@filter c.count >= legacyEndpointThreshold
+                if (c.id in grandfatheredIds && c.count >= 2) return@filter true
+                c.distinctVisits >= minVisits
+            }
+            .sortedWith(compareByDescending<MutableCluster> { it.distinctVisits }.thenByDescending { it.count }.thenBy { it.id })
             .map { c ->
                 val resolvedLabel = when {
                     c.isCustomized && c.label.isNotBlank() -> c.label
                     customLabels[c.id]?.isNotBlank() == true -> customLabels.getValue(c.id)
                     c.label.isNotBlank() -> c.label
+                    resolvedLabels[c.id]?.isNotBlank() == true -> resolvedLabels.getValue(c.id)
                     else -> "Frequent Spot #${unnamedIdx++}"
                 }
                 c.label = resolvedLabel
@@ -417,7 +497,7 @@ object FrequentPlacesEngine {
                     label = resolvedLabel,
                     lat = c.lat(),
                     lon = c.lon(),
-                    visitCount = c.count,
+                    visitCount = c.distinctVisits.coerceAtLeast(if (c.count > 0) 1 else 0),
                     isTrustedArea = c.isTrustedArea,
                     radiusMeters = c.radiusM,
                     isCustomized = c.isCustomized,
@@ -527,6 +607,7 @@ object FrequentPlacesEngine {
         var latSum: Double,
         var lonSum: Double,
         var count: Int,
+        var distinctVisits: Int,
         val isTrustedArea: Boolean,
         val isPinned: Boolean,
         val isCustomized: Boolean,

@@ -271,6 +271,79 @@ data class DriveProfilesConfig(
 }
 
 /**
+ * Location zone synced to the car for Passenger Welcome Massage:
+ * - [MODE_ONCE] (`"once"`): activates welcome massage once when Passenger boards inside the zone.
+ * - [MODE_UNTIL_RETURN] (`"until_return"`): persistent VIP session repeating welcome massage on
+ *   every stop until dropped back off at this zone (12h safety TTL).
+ */
+data class MassagePickupZone(
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val radiusM: Int = 200,
+    val mode: String = MODE_ONCE,
+) {
+    val isVip: Boolean get() = mode == MODE_UNTIL_RETURN
+
+    fun sanitized(): MassagePickupZone = copy(
+        name = name.trim().take(36),
+        radiusM = radiusM.coerceIn(50, 2000),
+        mode = sanitizeMode(mode),
+    )
+
+    companion object {
+        const val MODE_ONCE = "once"
+        const val MODE_UNTIL_RETURN = "until_return"
+        const val MAX_ZONES = 20
+
+        fun sanitizeMode(raw: String?): String =
+            if (raw != null && raw.trim().equals(MODE_UNTIL_RETURN, ignoreCase = true)) {
+                MODE_UNTIL_RETURN
+            } else {
+                MODE_ONCE
+            }
+
+        fun toJson(zones: List<MassagePickupZone>): String =
+            kotlinx.serialization.json.buildJsonArray {
+                zones.take(MAX_ZONES).forEach { z ->
+                    if (!z.lat.isFinite() || !z.lon.isFinite()) return@forEach
+                    val s = z.sanitized()
+                    add(
+                        kotlinx.serialization.json.buildJsonObject {
+                            put("name", kotlinx.serialization.json.JsonPrimitive(s.name))
+                            put("lat", kotlinx.serialization.json.JsonPrimitive(s.lat))
+                            put("lon", kotlinx.serialization.json.JsonPrimitive(s.lon))
+                            put("radiusM", kotlinx.serialization.json.JsonPrimitive(s.radiusM))
+                            put("mode", kotlinx.serialization.json.JsonPrimitive(s.mode))
+                        },
+                    )
+                }
+            }.toString()
+
+        fun fromJson(raw: String?): List<MassagePickupZone> {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptyList()
+            val arr = runCatching {
+                Json { ignoreUnknownKeys = true; isLenient = true }
+                    .parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonArray
+            }.getOrNull() ?: return emptyList()
+            return arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val lat = (o["lat"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+                val lon = (o["lon"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+                if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                    return@mapNotNull null
+                }
+                val name = (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val rad = (o["radiusM"] as? JsonPrimitive)?.intOrNull ?: 200
+                val mode = (o["mode"] as? JsonPrimitive)?.contentOrNull
+                MassagePickupZone(name = name, lat = lat, lon = lon, radiusM = rad, mode = sanitizeMode(mode)).sanitized()
+            }.take(MAX_ZONES)
+        }
+    }
+}
+
+/**
  * Persisted configuration and confirmation state for two-way `OpenZeekr <-> zeekr-shortcut-car`
  * synchronization via `ntfy` (`cmd: "car_cfg"` / `car,cfg,ack`).
  */
@@ -320,6 +393,8 @@ data class CarBridgeConfig(
     val autoMassageDelayMin: Int = CarBridgeStore.DEFAULT_MASSAGE_DELAY_MIN,
     val autoMassageSeats: Int = CarBridgeStore.DEFAULT_MASSAGE_SEATS,
     val autoMassageLevel: Int = CarBridgeStore.DEFAULT_MASSAGE_LEVEL,
+    /** Per-location Passenger Welcome Massage zones (`"once"` Pickup or `"until_return"` VIP). */
+    val massagePickupZones: List<MassagePickupZone> = emptyList(),
 
     // Sentry Auto-Deterrence (legacy mirrors + independent per-tier profiles)
     val autoDeterOnAlarm: Boolean = true,
@@ -905,6 +980,7 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
                 autoMassageDelayMin = prefs.getInt(K_AUTO_MASSAGE_DELAY_MIN, DEFAULT_MASSAGE_DELAY_MIN),
                 autoMassageSeats = prefs.getInt(K_AUTO_MASSAGE_SEATS, DEFAULT_MASSAGE_SEATS),
                 autoMassageLevel = prefs.getInt(K_AUTO_MASSAGE_LEVEL, DEFAULT_MASSAGE_LEVEL),
+                massagePickupZones = MassagePickupZone.fromJson(prefs.getString(K_MASSAGE_PICKUP_ZONES_JSON, null)),
                 autoDeterOnAlarm = tier4.enabled,
                 autoDeterOnAlert = tier3.enabled,
                 deterVoiceEnabled = tier4.voice != "none",
@@ -960,6 +1036,7 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
             putInt(K_AUTO_MASSAGE_DELAY_MIN, c.autoMassageDelayMin)
             putInt(K_AUTO_MASSAGE_SEATS, c.autoMassageSeats)
             putInt(K_AUTO_MASSAGE_LEVEL, c.autoMassageLevel)
+            putString(K_MASSAGE_PICKUP_ZONES_JSON, MassagePickupZone.toJson(c.massagePickupZones))
             putBoolean(K_DETER_ALARM, c.tier4Deter.enabled)
             putBoolean(K_DETER_ALERT, c.tier3Deter.enabled)
             putBoolean(K_DETER_VOICE, c.tier4Deter.voice != "none")
@@ -1072,6 +1149,7 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
         private const val K_AUTO_MASSAGE_DELAY_MIN = "rtd_auto_massage_delay_min"
         private const val K_AUTO_MASSAGE_SEATS = "rtd_auto_massage_seats"
         private const val K_AUTO_MASSAGE_LEVEL = "rtd_auto_massage_level"
+        private const val K_MASSAGE_PICKUP_ZONES_JSON = "rtd_massage_pickup_zones_json"
         private const val K_DETER_ALARM = "deter_alarm"
         private const val K_DETER_ALERT = "deter_alert"
         private const val K_DETER_VOICE = "deter_voice"
@@ -1192,6 +1270,10 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
                 autoMassageDelayMin = c.autoMassageDelayMin.coerceIn(0, 60),
                 autoMassageSeats = sanitizeSeatMask(c.autoMassageSeats, SEAT_DRIVER or SEAT_PASSENGER, DEFAULT_MASSAGE_SEATS),
                 autoMassageLevel = c.autoMassageLevel.coerceIn(1, 3),
+                massagePickupZones = c.massagePickupZones
+                    .filter { it.lat.isFinite() && it.lon.isFinite() && it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
+                    .map { it.sanitized() }
+                    .take(MassagePickupZone.MAX_ZONES),
                 voiceLang = if (c.voiceLang.equals("en", ignoreCase = true)) "en" else "es",
                 tier3Deter = t3,
                 tier4Deter = t4,
@@ -1231,12 +1313,27 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
                 com.openzeekr.app.autosunshade.SolarCalculator.MAX_ELEV_DEG,
             )
             val sunRaw = "sun:$sunshadeEnabled:${sunriseOffsetMin.coerceIn(-120, 120)}:${sunsetOffsetMin.coerceIn(-120, 120)}:$amDeg:$pmDeg:$sunshadeSkipCoveredZones"
+            val pickupZonesCanonical = s.massagePickupZones
+                .map { z ->
+                    String.format(
+                        java.util.Locale.US,
+                        "%s@%.5f,%.5f:%d:%s",
+                        z.name.trim(),
+                        z.lat,
+                        z.lon,
+                        z.radiusM,
+                        z.mode,
+                    )
+                }
+                .sorted()
+                .joinToString("|")
             val rtdRaw = "rtd:${s.defaultDriveMode}:${s.driveProfiles.canonicalKey()}:${s.preserveSmartClimateHandoff}" +
                 ":${s.keepRecircOnAcOff}" +
                 ":${s.autoSeatVentEnabled}:${s.autoSeatVentMinC}:${s.autoSeatVentSeats}:${s.autoSeatVentLevel}" +
                 ":${s.autoSeatHeatEnabled}:${s.autoSeatHeatMaxC}:${s.autoSeatHeatSeats}:${s.autoSeatHeatLevel}" +
                 ":${s.autoSteerHeatEnabled}:${s.autoSteerHeatLevel}" +
-                ":${s.autoDriverMassageEnabled}:${s.autoMassageDelayMin}:${s.autoMassageSeats}:${s.autoMassageLevel}"
+                ":${s.autoDriverMassageEnabled}:${s.autoMassageDelayMin}:${s.autoMassageSeats}:${s.autoMassageLevel}" +
+                ":pz[$pickupZonesCanonical]"
             val t3 = s.tier3Deter
             val t4 = s.tier4Deter
             val detRaw = "det:${s.voiceLang}" +
@@ -1408,6 +1505,22 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
                 put("autoMassageDelayMin", s.autoMassageDelayMin)
                 put("autoMassageSeats", s.autoMassageSeats)
                 put("autoMassageLevel", s.autoMassageLevel)
+                put(
+                    "massagePickupZones",
+                    kotlinx.serialization.json.buildJsonArray {
+                        s.massagePickupZones.take(MassagePickupZone.MAX_ZONES).forEach { z ->
+                            add(
+                                kotlinx.serialization.json.buildJsonObject {
+                                    put("name", kotlinx.serialization.json.JsonPrimitive(z.name))
+                                    put("lat", kotlinx.serialization.json.JsonPrimitive(z.lat))
+                                    put("lon", kotlinx.serialization.json.JsonPrimitive(z.lon))
+                                    put("radiusM", kotlinx.serialization.json.JsonPrimitive(z.radiusM))
+                                    put("mode", kotlinx.serialization.json.JsonPrimitive(z.mode))
+                                },
+                            )
+                        }
+                    },
+                )
             }
             putJsonObject("deterrence") {
                 val t3 = s.tier3Deter

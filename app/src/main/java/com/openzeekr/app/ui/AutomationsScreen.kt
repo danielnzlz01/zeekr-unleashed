@@ -19,10 +19,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +48,11 @@ import com.openzeekr.app.autosunshade.AutoSunshadeSection
 import com.openzeekr.app.carbridge.CarBridgeConfig
 import com.openzeekr.app.carbridge.CarBridgeStore
 import com.openzeekr.app.carbridge.CarBridgeSyncWorker
+import com.openzeekr.app.carbridge.MassagePickupZone
+import com.openzeekr.app.carlogs.CarLogsStore
+import com.openzeekr.app.config.ConfigStore
+import com.openzeekr.app.energy.FrequentPlaceGeocoder
+import com.openzeekr.app.energy.FrequentPlacesEngine
 import com.openzeekr.app.overheat.CabinOverheatSection
 import com.openzeekr.app.sentryntfy.SentryNtfyStore
 import com.openzeekr.app.ui.theme.Brand
@@ -225,7 +234,7 @@ internal fun CarBridgeSyncCard(
 
 @Composable
 internal fun SmartReadyToDriveSection(
-    @Suppress("UNUSED_PARAMETER") snackbar: (String) -> Unit,
+    snackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -285,12 +294,27 @@ internal fun SmartReadyToDriveSection(
     } else {
         stringResource(R.string.rtd_massage_min_chip, bridge.autoMassageDelayMin)
     }
-    val massageSummary = stringResource(
-        R.string.rtd_summary_massage_fmt,
-        formatSeatsSummary(bridge.autoMassageSeats, includeRear = false),
-        bridge.autoMassageLevel,
-        massageDelayStr,
-    )
+    val pickupCount = bridge.massagePickupZones.size
+    val massageSummary = when {
+        !bridge.autoDriverMassageEnabled && pickupCount == 1 ->
+            stringResource(R.string.rtd_massage_pickup_only_one_fmt, bridge.autoMassageLevel)
+        !bridge.autoDriverMassageEnabled && pickupCount > 1 ->
+            stringResource(R.string.rtd_massage_pickup_only_fmt, bridge.autoMassageLevel, pickupCount)
+        pickupCount > 0 ->
+            stringResource(
+                R.string.rtd_summary_massage_fmt,
+                formatSeatsSummary(bridge.autoMassageSeats, includeRear = false),
+                bridge.autoMassageLevel,
+                massageDelayStr,
+            ) + " · +$pickupCount"
+        else ->
+            stringResource(
+                R.string.rtd_summary_massage_fmt,
+                formatSeatsSummary(bridge.autoMassageSeats, includeRear = false),
+                bridge.autoMassageLevel,
+                massageDelayStr,
+            )
+    }
 
     val ventTempOptions = CarBridgeStore.SEAT_VENT_PRESETS_C.map { c -> c to stringResource(R.string.rtd_temp_c_chip, c) }
     val heatTempOptions = CarBridgeStore.SEAT_HEAT_PRESETS_C.map { c -> c to stringResource(R.string.rtd_temp_c_chip, c) }
@@ -611,6 +635,11 @@ internal fun SmartReadyToDriveSection(
                 fontSize = 10.5.sp,
                 color = Brand.muted,
             )
+            MassagePickupZonesEditor(
+                selectedZones = bridge.massagePickupZones,
+                onUpdateZones = { next -> updateLocal { it.copy(massagePickupZones = next) } },
+                snackbar = snackbar,
+            )
         }
     }
 
@@ -832,6 +861,334 @@ private fun DriveProfilesEditor(
                 updateActive { it.copy(brake = v) }
             }
         }
+    }
+}
+
+private data class PickupZoneCandidate(
+    val key: String,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val radiusM: Int,
+    val tagRes: Int,
+)
+
+@Composable
+private fun MassagePickupZonesEditor(
+    selectedZones: List<MassagePickupZone>,
+    onUpdateZones: (List<MassagePickupZone>) -> Unit,
+    snackbar: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val configStore = remember(ctx) { ConfigStore.get(ctx) }
+    val appCfg by configStore.config.collectAsState()
+    val logsStore = remember(ctx) { CarLogsStore.get(ctx) }
+    val logsState by logsStore.state.collectAsState()
+    val bridgeStore = remember(ctx) { CarBridgeStore.get(ctx) }
+    val liveCar by bridgeStore.liveStatus.collectAsState()
+
+    val customLabels = remember(ctx, logsState.trips.size) { FrequentPlacesEngine.loadCustomLabels(ctx) }
+    val spotOverrides = remember(ctx, logsState.trips.size) { FrequentPlacesEngine.loadSpotOverrides(ctx) }
+    val hiddenSpots = remember(ctx, logsState.trips.size) { FrequentPlacesEngine.loadHiddenSpots(ctx) }
+    val grandfatheredIds = remember(ctx, logsState.trips.size, appCfg.sentryExclusionZones, customLabels, spotOverrides, hiddenSpots) {
+        FrequentPlacesEngine.loadOrMigrateGrandfatheredIds(
+            context = ctx,
+            trips = logsState.trips,
+            trustedZones = appCfg.sentryExclusionZones,
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+        )
+    }
+    val geocodedLabels by FrequentPlaceGeocoder.labelsFlow.collectAsState()
+    LaunchedEffect(ctx) { FrequentPlaceGeocoder.loadCachedLabels(ctx) }
+
+    val discoveredPlaces = remember(
+        logsState.trips,
+        appCfg.sentryExclusionZones,
+        logsState.tariffs.batteryCapacityKwh,
+        customLabels,
+        spotOverrides,
+        hiddenSpots,
+        grandfatheredIds,
+        geocodedLabels,
+    ) {
+        FrequentPlacesEngine.analyze(
+            trips = logsState.trips,
+            trustedZones = appCfg.sentryExclusionZones,
+            batteryCapacityKwh = logsState.tariffs.batteryCapacityKwh,
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+            grandfatheredIds = grandfatheredIds,
+            resolvedLabels = geocodedLabels,
+        ).first
+    }
+    LaunchedEffect(discoveredPlaces, customLabels) {
+        FrequentPlaceGeocoder.resolveMissingAsync(ctx, discoveredPlaces, customLabels)
+    }
+
+    val candidates = remember(appCfg.sentryExclusionZones, discoveredPlaces, selectedZones) {
+        val out = ArrayList<PickupZoneCandidate>()
+        fun isNearExisting(lat: Double, lon: Double): Boolean =
+            out.any { FrequentPlacesEngine.distanceMeters(it.lat, it.lon, lat, lon) <= 150.0 }
+
+        // 1) Trusted Areas first
+        for (z in appCfg.sentryExclusionZones) {
+            if (!FrequentPlacesEngine.isValidCoord(z.lat, z.lng)) continue
+            val name = z.name.trim().ifBlank { "Trusted Area" }
+            out.add(
+                PickupZoneCandidate(
+                    key = "t:${name.lowercase(Locale.ROOT)}:${Math.round(z.lat * 1000)}",
+                    name = name,
+                    lat = z.lat,
+                    lon = z.lng,
+                    radiusM = z.radiusMeters.toInt().coerceIn(80, 1500),
+                    tagRes = R.string.rtd_massage_pickup_tag_trusted,
+                ),
+            )
+        }
+        // 2) Non-trusted Frequent Places (deduplicated against Trusted Areas)
+        for (p in discoveredPlaces) {
+            if (p.isTrustedArea || !FrequentPlacesEngine.isValidCoord(p.lat, p.lon)) continue
+            if (isNearExisting(p.lat, p.lon)) continue
+            out.add(
+                PickupZoneCandidate(
+                    key = "f:${p.id}",
+                    name = p.label,
+                    lat = p.lat,
+                    lon = p.lon,
+                    radiusM = p.radiusMeters.toInt().coerceIn(80, 1500),
+                    tagRes = R.string.rtd_massage_pickup_tag_frequent,
+                ),
+            )
+        }
+        // 3) Any manually-added custom Pickup/VIP zones not covered above
+        for (sz in selectedZones) {
+            if (!FrequentPlacesEngine.isValidCoord(sz.lat, sz.lon)) continue
+            if (isNearExisting(sz.lat, sz.lon)) continue
+            out.add(
+                PickupZoneCandidate(
+                    key = "c:${sz.name}:${Math.round(sz.lat * 10000)}",
+                    name = sz.name.ifBlank { "Custom Spot" },
+                    lat = sz.lat,
+                    lon = sz.lon,
+                    radiusM = sz.radiusM,
+                    tagRes = R.string.rtd_massage_pickup_tag_custom,
+                ),
+            )
+        }
+        out
+    }
+
+    fun matchSelected(c: PickupZoneCandidate): MassagePickupZone? =
+        selectedZones.firstOrNull { z ->
+            FrequentPlacesEngine.distanceMeters(c.lat, c.lon, z.lat, z.lon) <=
+                maxOf(120.0, c.radiusM.toDouble() * 0.5)
+        }
+
+    fun setCandidateMode(c: PickupZoneCandidate, modeOrNull: String?) {
+        val filtered = selectedZones.filterNot { z ->
+            FrequentPlacesEngine.distanceMeters(c.lat, c.lon, z.lat, z.lon) <=
+                maxOf(120.0, c.radiusM.toDouble() * 0.5)
+        }
+        val next = if (modeOrNull == null) {
+            filtered
+        } else {
+            filtered + MassagePickupZone(
+                name = c.name,
+                lat = c.lat,
+                lon = c.lon,
+                radiusM = c.radiusM,
+                mode = modeOrNull,
+            ).sanitized()
+        }
+        onUpdateZones(next.take(MassagePickupZone.MAX_ZONES))
+    }
+
+    var addDialogCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var addDialogName by remember { mutableStateOf("") }
+
+    @Suppress("MissingPermission")
+    fun resolveCurrentGps(): Pair<Double, Double>? {
+        val carLat = liveCar?.lat
+        val carLon = liveCar?.lon
+        if (carLat != null && carLon != null && FrequentPlacesEngine.isValidCoord(carLat, carLon)) {
+            return carLat to carLon
+        }
+        return runCatching {
+            val lm = ctx.getSystemService(android.location.LocationManager::class.java) ?: return@runCatching null
+            val providers = listOf(
+                android.location.LocationManager.GPS_PROVIDER,
+                android.location.LocationManager.NETWORK_PROVIDER,
+            )
+            val loc = providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                .maxByOrNull { it.time }
+            if (loc != null && FrequentPlacesEngine.isValidCoord(loc.latitude, loc.longitude)) {
+                loc.latitude to loc.longitude
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.rtd_massage_pickup_title),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Brand.text,
+        )
+        Text(
+            text = stringResource(R.string.rtd_massage_pickup_sub),
+            fontSize = 10.5.sp,
+            color = Brand.muted,
+        )
+
+        if (candidates.isEmpty()) {
+            Text(
+                text = stringResource(R.string.rtd_massage_pickup_empty),
+                fontSize = 11.sp,
+                color = Brand.muted,
+            )
+        } else {
+            candidates.forEach { c ->
+                val activeZone = matchSelected(c)
+                val activeMode = activeZone?.mode // null = off, "once", "until_return"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brand.surface2.copy(alpha = 0.65f))
+                        .border(0.7.dp, Brand.cardBorder, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = c.name,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(c.tagRes),
+                            fontSize = 9.5.sp,
+                            color = Brand.muted,
+                            maxLines = 1,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val pills = listOf(
+                            Triple(null, stringResource(R.string.rtd_massage_pickup_off), Brand.muted),
+                            Triple(MassagePickupZone.MODE_ONCE, stringResource(R.string.rtd_massage_pickup_once), Brand.accent),
+                            Triple(MassagePickupZone.MODE_UNTIL_RETURN, stringResource(R.string.rtd_massage_pickup_vip), Brand.energy),
+                        )
+                        pills.forEach { (mode, label, tint) ->
+                            val isSel = activeMode == mode
+                            val shape = RoundedCornerShape(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(shape)
+                                    .background(if (isSel) Brand.tint(tint) else Brand.surface)
+                                    .border(
+                                        width = if (isSel) 1.1.dp else 0.6.dp,
+                                        color = if (isSel) tint else Brand.cardBorder,
+                                        shape = shape,
+                                    )
+                                    .clickable { setCandidateMode(c, mode) }
+                                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSel) tint else Brand.muted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val addShape = RoundedCornerShape(9.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(addShape)
+                .background(Brand.surface2)
+                .border(0.7.dp, Brand.cardBorder, addShape)
+                .clickable {
+                    val coords = resolveCurrentGps()
+                    if (coords == null) {
+                        snackbar(ctx.getString(R.string.rtd_massage_pickup_no_gps))
+                    } else {
+                        addDialogName = ""
+                        addDialogCoords = coords
+                    }
+                }
+                .padding(vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.rtd_massage_pickup_add_current),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Brand.accent,
+            )
+        }
+    }
+
+    val pendingCoords = addDialogCoords
+    if (pendingCoords != null) {
+        AlertDialog(
+            onDismissRequest = { addDialogCoords = null },
+            title = { Text(stringResource(R.string.rtd_massage_pickup_dialog_title)) },
+            text = {
+                OutlinedTextField(
+                    value = addDialogName,
+                    onValueChange = { addDialogName = it.take(36) },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.rtd_massage_pickup_dialog_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanName = addDialogName.trim().ifBlank { "Custom Spot" }
+                        val next = (selectedZones + MassagePickupZone(
+                            name = cleanName,
+                            lat = pendingCoords.first,
+                            lon = pendingCoords.second,
+                            radiusM = 200,
+                            mode = MassagePickupZone.MODE_ONCE,
+                        ).sanitized()).take(MassagePickupZone.MAX_ZONES)
+                        onUpdateZones(next)
+                        snackbar(ctx.getString(R.string.rtd_massage_pickup_added, cleanName))
+                        addDialogCoords = null
+                    },
+                ) {
+                    Text(stringResource(R.string.rtd_massage_pickup_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { addDialogCoords = null }) {
+                    Text(stringResource(R.string.rtd_massage_pickup_cancel))
+                }
+            },
+        )
     }
 }
 

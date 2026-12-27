@@ -72,6 +72,8 @@ object BackupSerializer {
         "oz_frequent_place_labels_v1",
         "oz_frequent_place_overrides_v1",
         "oz_frequent_place_hidden_v1",
+        "oz_frequent_place_grandfathered_v1",
+        "oz_frequent_place_geocache_v1",
         "AA_SETTINGS",
         "aa_device_selection",
         "known_bt_devices",
@@ -477,5 +479,6 @@ object BackupSerializer {
         runCatching { com.openzeekr.app.voice.VoiceAssistantStore.get(appCtx).reload() }
         runCatching { com.openzeekr.app.ui.ParkingSpotMemoStore.get(appCtx).reload() }
         runCatching { com.openzeekr.app.ui.LiveDriveTrailStore.get(appCtx).reload() }
+        runCatching { com.openzeekr.app.energy.FrequentPlaceGeocoder.reload(appCtx) }
     }
 }

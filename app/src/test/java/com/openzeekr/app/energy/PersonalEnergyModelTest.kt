@@ -127,6 +127,12 @@ class PersonalEnergyModelTest {
                 startZone = "Casa Suiza", startLat = 19.4327, startLon = -99.1331,
                 endLat = 19.3602, endLon = -99.2601, elevGainM = 310, elevLossM = 25, driveMode = "comfort",
             ),
+            TripLogEntry(
+                id = 4, startSec = 15000, endSec = 16800, distKm = 18.1, startSoc = 68, endSoc = 62,
+                startRangeKm = 340, endRangeKm = 310, avgSpeedKmh = 36.0, maxSpeedKmh = 81, regenPct = 31,
+                startZone = "Casa Suiza", startLat = 19.4326, startLon = -99.1332,
+                endLat = 19.3601, endLon = -99.2600, elevGainM = 315, elevLossM = 22, driveMode = "comfort",
+            ),
             // 1 return trip Santa Fe -> Casa Suiza (downhill, uses much less SoC)
             TripLogEntry(
                 id = 3, startSec = 20000, endSec = 21500, distKm = 18.0, startSoc = 64, endSoc = 62,
@@ -141,7 +147,7 @@ class PersonalEnergyModelTest {
         assertEquals(2, routes.size)
         val outbound = routes.first { it.originLabel == "Casa Suiza" }
         val inbound = routes.first { it.destLabel == "Casa Suiza" }
-        assertEquals(2, outbound.tripCount)
+        assertEquals(3, outbound.tripCount)
         assertEquals(1, inbound.tripCount)
         assertTrue("Uphill outbound kWh should exceed downhill inbound kWh", (outbound.avgKwh ?: 0.0) > (inbound.avgKwh ?: 99.0))
 
