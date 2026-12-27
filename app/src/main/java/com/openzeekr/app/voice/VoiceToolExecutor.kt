@@ -110,13 +110,26 @@ object VoiceToolExecutor {
         val appCtx = context.applicationContext
         val logsState = CarLogsStore.get(appCtx).current()
         val appCfg = deps.config.current()
+        val customLabels = FrequentPlacesEngine.loadCustomLabels(appCtx)
+        val spotOverrides = FrequentPlacesEngine.loadSpotOverrides(appCtx)
+        val hiddenSpots = FrequentPlacesEngine.loadHiddenSpots(appCtx)
+        val grandfatheredIds = FrequentPlacesEngine.loadOrMigrateGrandfatheredIds(
+            context = appCtx,
+            trips = logsState.trips,
+            trustedZones = appCfg.sentryExclusionZones,
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+        )
         return FrequentPlacesEngine.analyze(
             trips = logsState.trips,
             trustedZones = appCfg.sentryExclusionZones,
             batteryCapacityKwh = logsState.tariffs.batteryCapacityKwh,
-            customLabels = FrequentPlacesEngine.loadCustomLabels(appCtx),
-            spotOverrides = FrequentPlacesEngine.loadSpotOverrides(appCtx),
-            hiddenSpots = FrequentPlacesEngine.loadHiddenSpots(appCtx),
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+            grandfatheredIds = grandfatheredIds,
+            resolvedLabels = com.openzeekr.app.energy.FrequentPlaceGeocoder.loadCachedLabels(appCtx),
         )
     }
 

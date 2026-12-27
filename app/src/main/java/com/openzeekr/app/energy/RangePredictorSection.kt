@@ -121,7 +121,28 @@ fun RangePredictorSection(
     val hiddenSpots = remember(ctx, logsState.trips.size, spotsRevision) {
         FrequentPlacesEngine.loadHiddenSpots(ctx)
     }
-    val (places, routes) = remember(logsState.trips, appCfg.sentryExclusionZones, battKwh, customLabels, spotOverrides, hiddenSpots) {
+    val grandfatheredIds = remember(ctx, logsState.trips.size, appCfg.sentryExclusionZones, customLabels, spotOverrides, hiddenSpots) {
+        FrequentPlacesEngine.loadOrMigrateGrandfatheredIds(
+            context = ctx,
+            trips = logsState.trips,
+            trustedZones = appCfg.sentryExclusionZones,
+            customLabels = customLabels,
+            spotOverrides = spotOverrides,
+            hiddenSpots = hiddenSpots,
+        )
+    }
+    val geocodedLabels by FrequentPlaceGeocoder.labelsFlow.collectAsState()
+    LaunchedEffect(ctx) { FrequentPlaceGeocoder.loadCachedLabels(ctx) }
+    val (places, routes) = remember(
+        logsState.trips,
+        appCfg.sentryExclusionZones,
+        battKwh,
+        customLabels,
+        spotOverrides,
+        hiddenSpots,
+        grandfatheredIds,
+        geocodedLabels,
+    ) {
         FrequentPlacesEngine.analyze(
             trips = logsState.trips,
             trustedZones = appCfg.sentryExclusionZones,
@@ -129,7 +150,12 @@ fun RangePredictorSection(
             customLabels = customLabels,
             spotOverrides = spotOverrides,
             hiddenSpots = hiddenSpots,
+            grandfatheredIds = grandfatheredIds,
+            resolvedLabels = geocodedLabels,
         )
+    }
+    LaunchedEffect(places, customLabels) {
+        FrequentPlaceGeocoder.resolveMissingAsync(ctx, places, customLabels)
     }
 
     // Interactive what-if controls (default to learned usual settings)

@@ -210,8 +210,10 @@ class FrequentPlacesAndRouteClientTest {
         val trips = listOf(
             trip(1L, 1_700_000_000L, 14.0, 19.3601, -99.1801, junkLat, junkLon, startSoc = 80, endSoc = 77),
             trip(2L, 1_700_010_000L, 14.2, 19.3600, -99.1800, junkLat + 0.0002, junkLon, startSoc = 80, endSoc = 77),
-            trip(3L, 1_700_020_000L, 8.5, 19.3600, -99.1800, officeLat, officeLon, startSoc = 80, endSoc = 78),
-            trip(4L, 1_700_030_000L, 8.7, 19.3601, -99.1799, officeLat + 0.0001, officeLon, startSoc = 80, endSoc = 78),
+            trip(3L, 1_700_015_000L, 14.1, 19.3600, -99.1800, junkLat + 0.0001, junkLon, startSoc = 80, endSoc = 77),
+            trip(4L, 1_700_020_000L, 8.5, 19.3600, -99.1800, officeLat, officeLon, startSoc = 80, endSoc = 78),
+            trip(5L, 1_700_030_000L, 8.7, 19.3601, -99.1799, officeLat + 0.0001, officeLon, startSoc = 80, endSoc = 78),
+            trip(6L, 1_700_035_000L, 8.6, 19.3600, -99.1800, officeLat + 0.0002, officeLon, startSoc = 80, endSoc = 78),
         )
 
         val (beforePlaces, beforeRoutes) = FrequentPlacesEngine.analyze(
@@ -238,7 +240,7 @@ class FrequentPlacesAndRouteClientTest {
         assertEquals(junkSpot.id, parsedHidden[0].id)
 
         // Add another future trip to the hidden junk spot; it must remain suppressed while trips stay intact
-        val moreTrips = trips + trip(5L, 1_700_040_000L, 14.1, 19.3600, -99.1800, junkLat + 0.0003, junkLon, startSoc = 80, endSoc = 77)
+        val moreTrips = trips + trip(7L, 1_700_040_000L, 14.1, 19.3600, -99.1800, junkLat + 0.0003, junkLon, startSoc = 80, endSoc = 77)
         val (afterPlaces, afterRoutes) = FrequentPlacesEngine.analyze(
             trips = moreTrips,
             trustedZones = listOf(home),
@@ -247,11 +249,133 @@ class FrequentPlacesAndRouteClientTest {
         )
         assertFalse(afterPlaces.any { kotlin.math.abs(it.lat - junkLat) < 0.005 })
         assertEquals(1, afterRoutes.size)
-        assertEquals(5, moreTrips.size)
+        assertEquals(7, moreTrips.size)
 
-        // PersonalEnergyModel still trains on all 5 trips (no trip data deleted)
+        // PersonalEnergyModel still trains on all 7 trips (no trip data deleted)
         val model = PersonalEnergyModel.fit(moreTrips, 100.0)
-        assertEquals(5, model.trainedObservations)
+        assertEquals(7, model.trainedObservations)
+    }
+
+    @Test
+    fun newFrequentPlaceRequiresThreeDistinctVisitsAndRoundTripCountsAsOne() {
+        val home = GeoZone(name = "Home", lat = 19.3600, lng = -99.1800, radiusMeters = 200.0)
+        val cafeLat = 19.4200
+        val cafeLon = -99.1600
+
+        // 1 round trip (Home -> Cafe -> Home) = 1 distinct visit (NOT 2!)
+        val oneRoundTrip = listOf(
+            trip(1L, 1_700_000_000L, 6.0, 19.3600, -99.1800, cafeLat, cafeLon),
+            trip(2L, 1_700_003_600L, 6.0, cafeLat, cafeLon, 19.3600, -99.1800),
+        )
+        val (placesAfter1, _) = FrequentPlacesEngine.analyze(oneRoundTrip, listOf(home), 100.0)
+        assertFalse(placesAfter1.any { !it.isTrustedArea })
+
+        // Legacy grandfathering DOES preserve an existing 1-round-trip spot!
+        val legacyIds = FrequentPlacesEngine.computeLegacySpotIds(oneRoundTrip, listOf(home))
+        assertEquals(1, legacyIds.size)
+        val (grandfatheredPlaces, _) = FrequentPlacesEngine.analyze(
+            trips = oneRoundTrip,
+            trustedZones = listOf(home),
+            batteryCapacityKwh = 100.0,
+            grandfatheredIds = legacyIds,
+            resolvedLabels = mapOf(legacyIds.first() to "Av. Universidad 1200"),
+        )
+        val gfSpot = grandfatheredPlaces.firstOrNull { !it.isTrustedArea }
+        assertNotNull(gfSpot)
+        assertEquals("Av. Universidad 1200", gfSpot!!.label)
+
+        // 2 round trips = still 2 visits -> not yet qualified for a brand-new spot
+        val twoRoundTrips = oneRoundTrip + listOf(
+            trip(3L, 1_700_100_000L, 6.0, 19.3600, -99.1800, cafeLat, cafeLon),
+            trip(4L, 1_700_103_600L, 6.0, cafeLat, cafeLon, 19.3600, -99.1800),
+        )
+        val (placesAfter2, _) = FrequentPlacesEngine.analyze(twoRoundTrips, listOf(home), 100.0)
+        assertFalse(placesAfter2.any { !it.isTrustedArea })
+
+        // 3rd drive there -> 3 distinct visits -> now appears!
+        val threeVisits = twoRoundTrips + listOf(
+            trip(5L, 1_700_200_000L, 6.0, 19.3600, -99.1800, cafeLat, cafeLon),
+        )
+        val (placesAfter3, _) = FrequentPlacesEngine.analyze(threeVisits, listOf(home), 100.0)
+        val spot3 = placesAfter3.firstOrNull { !it.isTrustedArea }
+        assertNotNull(spot3)
+        assertEquals(3, spot3!!.visitCount)
+    }
+
+    @Test
+    fun frequentPlaceGeocoderFiltersSpamPinsAndFormatsStreetAndNumber() {
+        // Tier A mall beats nearby random unverified cafe pin
+        val overpassJson = """
+            {
+              "elements": [
+                {"type":"node","lat":19.3041,"lon":-99.1901,"tags":{"name":"Tacos Random Juan","amenity":"restaurant"}},
+                {"type":"way","center":{"lat":19.3042,"lon":-99.1902},"tags":{"name":"Perisur","shop":"mall"}}
+              ]
+            }
+        """.trimIndent()
+        assertEquals("Perisur", FrequentPlaceGeocoder.parseBestOsmVenueFromJson(overpassJson, 19.3041, -99.1901))
+
+        // Unverified random restaurant pin without brand/wikidata/website+hours is rejected -> falls back to Street + Number
+        val junkOnlyJson = """
+            {
+              "elements": [
+                {"type":"node","lat":19.3041,"lon":-99.1901,"tags":{"name":"Casa de Pepe","amenity":"cafe"}}
+              ]
+            }
+        """.trimIndent()
+        assertNull(FrequentPlaceGeocoder.parseBestOsmVenueFromJson(junkOnlyJson, 19.3041, -99.1901))
+
+        // Verified brand venue (Tier B) is accepted
+        val brandJson = """
+            {
+              "elements": [
+                {"type":"node","lat":19.3041,"lon":-99.1901,"tags":{"name":"Costco","shop":"supermarket","brand":"Costco"}}
+              ]
+            }
+        """.trimIndent()
+        assertEquals("Costco", FrequentPlaceGeocoder.parseBestOsmVenueFromJson(brandJson, 19.3041, -99.1901))
+
+        // Street + Number formatting
+        assertEquals("Av. Universidad 1200", FrequentPlaceGeocoder.formatStreetAndNumber("Av. Universidad", "1200"))
+        assertEquals(
+            "Calle Durango 45",
+            FrequentPlaceGeocoder.parseNominatimStreet("""{"address":{"road":"Calle Durango","house_number":"45"}}"""),
+        )
+    }
+
+    @Test
+    fun massagePickupZoneJsonSyncAndFingerprintWorkCleanly() {
+        val zones = listOf(
+            com.openzeekr.app.carbridge.MassagePickupZone("Mom's House", 19.3682, -99.1401, 200, "until_return"),
+            com.openzeekr.app.carbridge.MassagePickupZone("GF House", 19.4195, -99.1620, 180, "once"),
+        )
+        val raw = com.openzeekr.app.carbridge.MassagePickupZone.toJson(zones)
+        val parsed = com.openzeekr.app.carbridge.MassagePickupZone.fromJson(raw)
+        assertEquals(2, parsed.size)
+        assertTrue(parsed[0].isVip)
+        assertFalse(parsed[1].isVip)
+
+        val fpEmpty = com.openzeekr.app.carbridge.CarBridgeStore.computeConfigFingerprint(
+            sunshadeEnabled = false,
+            bridge = com.openzeekr.app.carbridge.CarBridgeConfig(),
+        )
+        val fpWithZones = com.openzeekr.app.carbridge.CarBridgeStore.computeConfigFingerprint(
+            sunshadeEnabled = false,
+            bridge = com.openzeekr.app.carbridge.CarBridgeConfig(massagePickupZones = zones),
+        )
+        assertFalse(fpEmpty.readyToDrive == fpWithZones.readyToDrive)
+        val payload = com.openzeekr.app.carbridge.CarBridgeStore.buildCarConfigPayloadJson(
+            reqId = "r_test_1",
+            cfgVersion = 42L,
+            nowSec = 1_798_400_000L,
+            bridge = com.openzeekr.app.carbridge.CarBridgeConfig(massagePickupZones = zones),
+            valetActive = false,
+            valetExpiresAtSec = 0L,
+            sunshadeEnabled = false,
+        )
+        assertTrue(payload.contains("\"massagePickupZones\""))
+        assertTrue(payload.contains("Mom's House"))
+        assertTrue(payload.contains("until_return"))
     }
 
     @Test
