@@ -26,16 +26,21 @@
 ### 🛡️ ParkGate, Valet Mode & Sentry Deterrence
 - **ParkGate & Valet Mode:** Geofenced handover anchor, speed/odometer/door monitoring, live Valet alerts while someone else drives your car, and Guest Drive detection.
 - **BT Auto-Sentry + Trusted Areas:** Automatically arms Sentry outside trusted geofences, confirms offline standby over BT/HUD, and respects manual OFF overrides.
-- **Sentry `ntfy` Bridge + Custom Exterior Audio:** Instant photo snapshots pushed straight to your phone, auto-exported to `DCIM/ZeekrSentry`, plus custom WAV deterrence uploads to the car's exterior speaker and direct **BT Car USB dashcam video browsing & ±10s/20s/30s clip trimming**.
+- **Sentry `ntfy` Bridge + Custom Exterior Audio:** Instant photo snapshots pushed straight to your phone and auto-exported to `DCIM/Sentry`, custom WAV deterrence uploads to the car's exterior speaker, and direct **BT Car USB dashcam video browsing & ±10s/20s/30s clip trimming** exported to `Movies/ZeekrUnleashed`.
+- **ZUE2 End-to-End Encryption & Safety Interlocks:** All remote `ntfy` commands, telemetry replies, Sentry/USB photos, and custom WAV audio are authenticated & encrypted with **AES-256-GCM (`ZUE2`)** using a per-car 256-bit key auto-bootstrapped over local Bluetooth (or QR `?k=`), backed by parked-only remote entry, 30s freshness windows, and tamper alerting.
 
 ### ☀️ Smart Automations & Energy Trackers
 - **Auto-Sunshade:** GPS-aware solar elevation + MET Norway/cloudy-sky mid-drive weather watch, covered-zone protection, and manual override respect.
 - **Cabin Overheat Protection + Rain Guard:** Automatically vents or cools hot cabins while checking live precipitation forecasts so windows never open in the rain.
 - **Smart Climate Hold**, **Parked Drain Tracker**, **Trip & Charging Logs**, and a **Personalized EV Range Model** with frequent-place detection.
 
-### 📍 Location Tab v2 & Quality-of-Life
+### 📍 Location Tab v2, Companion Modules & Quality-of-Life
 - Interactive map with **heading-aware 3D car sprite** matching your vehicle's real paint color, live breadcrumb trail, automatic **Last Drive** A-to-B route fitting, 4-camera **Park Memo** photos saved to `DCIM/ZeekrParking`, and weather overlay.
-- **Grouped Lock/Climate/Security Widgets**, **Quick Settings Tiles**, **Pocket Guard** confirmation dialogs, **English / Spanish** in-app language switcher, **1-tap 3D Car Asset Pack** downloader, **In-App OTA Updater** (Stable + `dev-latest`), and **Full Backup & Restore** (local / Google Drive).
+- **Wear OS Companion (`:wear`):** Wrist tiles and quick **Jarvis** voice trigger paired with your phone app.
+- **Android Auto Enhancement (`:aa`):** Streamlined head-unit AA helper with silent certificate maintenance.
+- **Share-Sheet Integrations:** **Send-to-Car** (share any Google Maps pin straight to car navigation) and **Trip / Battery Estimator** from shared routes.
+- **Lock-Screen Volume Force-Unlock:** Optional secure-lock volume combo (`VOL+` + `VOL-`) for emergency BLE unlock without unlocking the phone.
+- **Grouped Lock/Climate/Security Widgets** with **automatic post-update recovery**, **Quick Settings Tiles**, **Pocket Guard** confirmation dialogs, **English / Spanish** in-app language switcher, **1-tap 3D Car Asset Pack** downloader, **In-App OTA Updater** (Stable + `dev-latest`), **Dev Bridge** (1-tap GitHub debug bundle upload & rolling dev installer), and **Full Backup & Restore** (local / Google Drive covering automations, Trusted Areas, trackers, theme/units, app language, `ntfy` + E2E key, Jarvis key, and Dev Bridge PAT).
 
 ---
 
@@ -45,7 +50,7 @@
    - Package ID: `com.zeekrunleashed.app` (installs cleanly side-by-side alongside upstream `com.openzeekr.app`).
 2. **Bring your own Zeekr keys:** No Zeekr credentials or secrets are ever shipped in this repository. Import your `secrets.json` in **Settings → Account** (see [`FORK_SETUP.md`](FORK_SETUP.md) for details).
    - **Recommended:** Create a secondary Zeekr account, share your vehicle to it, and sign into ZeekrUnleashed with that account so you aren't logged out of the official app.
-3. **Optional — Pair with `ZeekrUnleashed Car`:** Scan the QR code in **Security → Sentry Camera Alerts (`ntfy`)** to enable instant Bluetooth RFCOMM + `ntfy` car sync, live ECARX telemetry, USB clip browsing, Park Photos, and car-mic Jarvis.
+3. **Optional — Pair with `ZeekrUnleashed Car`:** Scan the QR code in **Security → Sentry Camera Alerts (`ntfy`)** to enable instant Bluetooth RFCOMM + E2E-encrypted `ntfy` car sync, live ECARX telemetry, USB clip browsing, Park Photos, and car-mic Jarvis.
 4. **Optional — 3D Car Renders:** Open **Settings → Appearance → Download 3D pack** once to fetch animated 3D renders (`filesDir/cars/`, preserved across updates).
 
 ---
