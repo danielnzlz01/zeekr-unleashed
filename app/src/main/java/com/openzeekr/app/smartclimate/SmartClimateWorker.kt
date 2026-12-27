@@ -139,7 +139,7 @@ class SmartClimateWorker(
         val ev = (liveStatus ?: deps.vehicleState.state.value)?.additionalVehicleStatus?.electricVehicleStatus
         val socPct = ev?.stateOfCharge?.trim()?.toIntOrNull()
             ?: ev?.chargeLevel?.trim()?.toIntOrNull()
-        val seatCoolSupported = deps.capabilities.state.value.seatCool
+        val seatCoolSupported = deps.capabilities.state.value.forVehicle(deps.config.current().vin).seatCool
         val nowMs = System.currentTimeMillis()
         val timeStr = LocalTime.now().format(TIME_FMT)
 

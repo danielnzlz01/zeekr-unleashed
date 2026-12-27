@@ -27,8 +27,8 @@ android {
         targetSdk = 34
         // The phone + watch AABs go into ONE Play release (shared applicationId), so each artifact
         // needs a DISTINCT versionCode. Convention here: watch = phone + 1 (bump both each release).
-        versionCode = 26
-        versionName = "0.3.2"
+        versionCode = 28
+        versionName = "0.3.3"
     }
 
     signingConfigs {
@@ -101,4 +101,7 @@ dependencies {
 
     // Wear Data Layer — receives the cloned DK key from the phone.
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
+
+    // Plain JVM tests for the watch's pure logic (WearLockLogic). Same JUnit as :core.
+    testImplementation("junit:junit:4.13.2")
 }

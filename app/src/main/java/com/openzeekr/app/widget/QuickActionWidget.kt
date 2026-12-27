@@ -129,6 +129,23 @@ class QuickActionWidget : GlanceAppWidget() {
             }
         }
 
+        /**
+         * #98: the car's lock state changed (any source: widget, app, watch, lock-screen panel, walk-away,
+         * approach unlock, or the car's own reported state). Store it on every placed widget and redraw, so
+         * the Lock/Unlock tile shows the real state instead of the widget's own last tap.
+         */
+        suspend fun onLockStateChanged(context: Context, locked: Boolean) {
+            runCatching {
+                val ids = androidx.glance.appwidget.GlanceAppWidgetManager(context).getGlanceIds(QuickActionWidget::class.java)
+                for (id in ids) {
+                    updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { prefs ->
+                        prefs.toMutablePreferences().apply { this[LockedKey] = locked }
+                    }
+                }
+                QuickActionWidget().updateAll(context)
+            }.onFailure { Logx.w("widget", "lock-state refresh failed: ${it.message}") }
+        }
+
         // Layout thresholds against the ACTUAL widget size. A 4-wide cell is ~250dp (2-wide ~120dp),
         // so >=190dp counts as "wide"; a 2-row cell is ~110dp+ (1 row ~60-70dp), so >=90dp is "tall".
         // >=275dp is a ~5-wide cell: enough to lay ALL five actions in a single row (so a 5x1 never
@@ -136,7 +153,6 @@ class QuickActionWidget : GlanceAppWidget() {
         val WIDE_MIN = 190.dp
         val ROW5_MIN = 275.dp
         val TALL_MIN = 90.dp
-        internal const val OPTIMISTIC_LOCK_TTL_MS = 60_000L
     }
 }
 
@@ -148,10 +164,10 @@ private const val SMART_COOL_ACTION = "SMART_COOL_HOLD"
 /** Preferences key for the status line (per widget instance). */
 internal val StatusKey = stringPreferencesKey("oz_widget_status")
 
-/** Last widget-driven lock state, so the Lock/Unlock toggle flips right after a tap (the car's own
- *  status poll lags). Set only on a successful LOCK/UNLOCK from the widget, with a 60 s TTL. */
+/** Last known lock state, so the Lock/Unlock toggle flips right after a tap (the car's own status poll
+ *  lags). Set on a successful LOCK/UNLOCK from the widget and, since 0.3.3 (#98), on every lock-state
+ *  change from any source ([QuickActionWidget.onLockStateChanged]). */
 internal val LockedKey = booleanPreferencesKey("oz_widget_locked")
-internal val LockedUpdatedAtKey = androidx.datastore.preferences.core.longPreferencesKey("oz_widget_locked_at_ms")
 
 /** Last widget-driven Sentry state, so the Sentry toggle flips right after a tap (fallback when no
  *  confirmed state exists in `SentryLockWidget`). Set only on a successful SENTINEL_ON/OFF. */
@@ -239,12 +255,7 @@ private fun WidgetBody() {
     // a null (state not polled yet) falls through to Lock, the safe default.
     val liveLocked = deps?.vehicleState?.state?.collectAsState()?.value
         ?.additionalVehicleStatus?.drivingSafetyStatus?.centralLockingStatus == "1"
-    // Prefer the widget-driven optimistic lock state for 60 s so the toggle flips immediately on tap,
-    // then defer back to live car telemetry so external lock/unlock changes stay accurate.
-    val optimisticAtMs = prefs[LockedUpdatedAtKey] ?: 0L
-    val optimisticFresh = optimisticAtMs > 0L &&
-        (System.currentTimeMillis() - optimisticAtMs) in 0L..QuickActionWidget.OPTIMISTIC_LOCK_TTL_MS
-    val locked = if (optimisticFresh) (prefs[LockedKey] ?: liveLocked) else liveLocked
+    val locked = prefs[LockedKey] ?: liveLocked
     val lockToggle = if (locked)
         ActionSpec(Command.UNLOCK, R.drawable.ic_widget_unlock, w.energy, context.getString(R.string.vehicle_unlock))
     else
@@ -464,14 +475,8 @@ class CommandActionCallback : ActionCallback {
         setStatusAndRender(context, glanceId, text) { prefs ->
             // On a SUCCESSFUL toggle command, remember the new state so the tile flips right away.
             if (result is CallResult.Ok) when (cmd) {
-                Command.LOCK -> {
-                    prefs[LockedKey] = true
-                    prefs[LockedUpdatedAtKey] = System.currentTimeMillis()
-                }
-                Command.UNLOCK -> {
-                    prefs[LockedKey] = false
-                    prefs[LockedUpdatedAtKey] = System.currentTimeMillis()
-                }
+                Command.LOCK -> prefs[LockedKey] = true
+                Command.UNLOCK -> prefs[LockedKey] = false
                 Command.SENTINEL_ON -> {
                     prefs[SentryKey] = true
                     com.openzeekr.app.btautosentry.SentryLockWidget.updateState(context, armed = true)

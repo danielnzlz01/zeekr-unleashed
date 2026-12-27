@@ -3,6 +3,57 @@
 All notable changes to OpenZeekr are recorded here. OpenZeekr is a free, non-commercial
 clean-room app and is not affiliated with Zeekr.
 
+## [0.3.3] - 2026-12-27
+
+### Fixed
+- **Safe zones no longer behave backwards.** In 0.3.2 a safe zone could stop the car locking when you
+  walked away somewhere else, and let it lock while parked at home. The app was using the car's
+  location from the last time you opened it, which after a drive was the previous place. It now uses
+  only an up-to-date location: the car's, if the app fetched it in the last few minutes, otherwise your
+  phone's. If neither is available it takes a quick fresh fix from the phone. If it still can't tell,
+  walk-away lock and approach unlock work as if no safe zone were set, so the car is never left open.
+  (#114, #101)
+- **Zeekr X Bluetooth key: a failed connection no longer gets stuck.** If setup with a Zeekr X failed
+  part-way, the half-open link stayed up and blocked every later connect or calibration attempt until
+  the car dropped it, which showed as "Status 257". The app now closes the failed link straight away so
+  the next attempt starts clean. Calibration also retries properly now instead of showing an old error.
+  Error messages now say which step of the key handshake failed, which helps us diagnose. Zeekr X
+  owners, please send a new log on #3. (#3)
+- **Auto-Sentry now arms whenever the car locks.** It used to arm only after a walk-away lock or the
+  Lock button in the app, and even then it often failed: it asked for Sentry the moment the lock was
+  sent, before the car reported itself locked, and the car refused. Now any lock counts: the widget,
+  the watch, the lock-screen panel, the app, a walk-away lock, or the key fob and the car's own
+  auto-lock while the app is open. It waits until the car reports locked, then arms once.
+  Safe zones for Sentry still apply. (#96)
+- **The home-screen widget shows the car's real lock state.** The Lock/Unlock tile used to remember
+  only your last tap on the widget. It now updates whenever the car is locked or unlocked, however
+  that happened. (#98)
+- **Watch: lock and unlock work while your phone holds the car's Bluetooth key.** When the phone was
+  connected to the car with Proximity unlock on (for example at home, where a safe zone pauses
+  approach unlock), the watch refused to lock or unlock. It now passes the tap to the phone, which
+  carries it out. The watch also no longer shows an hours-old lock state: when the state is out of
+  date it says so and offers both Lock and Unlock. The message now says "Proximity unlock" instead of
+  "Lock-on-approach". (#101)
+
+- **Bluetooth key setup after switching region.** Key requests could stay on the region the app
+  started with after you changed region or imported a config. They now always go to your current
+  region. On Latin America accounts, an existing owner key is now found instead of the app trying to
+  create a duplicate. Thanks @danielnzlz01. (#89)
+- **Departure schedules work again.** You can now set Once or Cycle (weekly) departures, delete a
+  schedule properly, and use Summer/Winter/Custom presets. Seat heating, seat ventilation and the
+  heated wheel appear only if your car supports them. Thanks @wysie. (#104, #43)
+
+### Changed
+- **Waze police alerts use less data.** Polling now adapts to your speed and pauses while the car is
+  parked. It polls sooner when you speed up, and never more often than your setting. Thanks
+  @DonnySus. (#100)
+
+### Security
+- **Safer "Send to car" links.** Shared links are only expanded when they are Google Maps links over
+  https, every redirect is checked, and the app connects only to public addresses. Other map links
+  still work if the coordinates are in the shared text. Thanks @adamreisnz. (#58)
+- **Tokens no longer leak into logs when a log line is cut short.** Thanks @adamreisnz. (#60)
+
 ## [0.3.2] - 2026-12-14
 
 ### Fixed

@@ -39,6 +39,11 @@ class SentryAutoArmer(
     private val store: ConfigStore,
     private val control: RemoteControlRepository,
 ) {
+    /** #96: one arm per lock, however many times the lock is reported (see [LockEvents]). */
+    private val gate = SentryArmGate(clock = { SystemClock.elapsedRealtime() })
+
+    /** The car was unlocked: the next lock may arm again. */
+    fun onUnlocked() = gate.onUnlocked()
 
     /**
      * Called when the car has (just) locked. No-op unless auto-Sentry is enabled; otherwise arms Sentry
@@ -49,6 +54,7 @@ class SentryAutoArmer(
         val cfg = store.current()
         if (!cfg.autoSentryOnLock) return
         if (cfg.vin.isBlank()) { Logx.d("sentry", "auto-arm ($trigger): no VIN - skip"); return }
+        if (!gate.tryClaim()) { Logx.d("sentry", "auto-arm ($trigger): already handled for this lock - skip"); return }
 
         val loc = currentLocation()
         if (loc == null) {
@@ -61,6 +67,17 @@ class SentryAutoArmer(
         if (zone != null) {
             Logx.d("sentry", "auto-arm ($trigger): inside exclusion zone \"${zone.name}\" - NOT arming Sentry")
             return
+        }
+        // #96: SENTINEL_ON is refused while the car still REPORTS unlocked, and that report lags the lock
+        // command by seconds. Wait for the car to say locked first (bounded), instead of firing straight
+        // into "The car must be locked".
+        when (awaitCarReportsLocked(readLocked = ::readCarLocked)) {
+            false -> {
+                Logx.d("sentry", "auto-arm ($trigger): car still reports UNLOCKED after the lock - NOT arming")
+                return
+            }
+            null -> Logx.d("sentry", "auto-arm ($trigger): lock state unreadable - trying anyway")
+            true -> {}
         }
         Logx.d("sentry", "auto-arm ($trigger): outside all ${cfg.sentryExclusionZones.size} exclusion zone(s) - arming Sentry")
         fire(trigger)
@@ -84,6 +101,11 @@ class SentryAutoArmer(
             out[0] <= z.radiusMeters
         }
 
+    private suspend fun readCarLocked(): Boolean? =
+        (control.status() as? CallResult.Ok)?.value
+            ?.additionalVehicleStatus?.drivingSafetyStatus?.centralLockingStatus
+            ?.let { when (it) { "1" -> true; "0" -> false; else -> null } }
+
     private suspend fun fire(trigger: String) {
         when (val r = control.send(Command.SENTINEL_ON)) {
             is CallResult.Ok -> Logx.d("sentry", "auto-arm ($trigger): Sentry ON ok")
@@ -97,10 +119,10 @@ class SentryAutoArmer(
      * times out. Guarded against the SecurityException a revoked permission would still throw.
      */
     @SuppressLint("MissingPermission")
-    suspend fun currentLocation(): Location? {
+    suspend fun currentLocation(timeoutMs: Long = LOCATION_TIMEOUT_MS): Location? {
         if (!hasLocationPermission()) { Logx.d("sentry", "location: ACCESS_FINE/COARSE_LOCATION not granted"); return null }
         val client = runCatching { LocationServices.getFusedLocationProviderClient(appCtx) }.getOrNull() ?: return null
-        return withTimeoutOrNull(LOCATION_TIMEOUT_MS) {
+        return withTimeoutOrNull(timeoutMs) {
             val fresh = runCatching {
                 val req = CurrentLocationRequest.Builder()
                     .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
@@ -153,6 +175,26 @@ class SentryAutoArmer(
         }
         return enclosingZone(loc, zones) != null
     }
+
+    /** The phone's cached last location as a resolver fix with its real age (#114), or null when there is
+     *  no permission / no cached fix. Never blocks on a new GPS fix. */
+    @SuppressLint("MissingPermission")
+    suspend fun cachedPhoneFix(): ExclusionZoneResolver.Fix? {
+        if (!hasLocationPermission()) return null
+        val client = runCatching { LocationServices.getFusedLocationProviderClient(appCtx) }.getOrNull() ?: return null
+        val loc = withTimeoutOrNull(FAST_LOCATION_TIMEOUT_MS) {
+            runCatching { awaitLocation { client.lastLocation } }.getOrNull()
+        } ?: return null
+        return loc.toFix()
+    }
+
+    /** A FRESH phone fix (bounded wait), for when neither the car snapshot nor the cached fix is fresh. */
+    suspend fun freshPhoneFix(timeoutMs: Long): ExclusionZoneResolver.Fix? = currentLocation(timeoutMs)?.toFix()
+
+    private fun Location.toFix() = ExclusionZoneResolver.Fix(
+        lat = latitude, lng = longitude,
+        ageMs = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000L,
+    )
 
     /** Bridge a Play-services Task<Location> into a suspend result (null on failure/cancel). */
     private suspend fun awaitLocation(task: () -> com.google.android.gms.tasks.Task<Location>): Location? =
