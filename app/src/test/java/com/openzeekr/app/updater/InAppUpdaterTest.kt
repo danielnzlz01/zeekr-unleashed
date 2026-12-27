@@ -96,4 +96,19 @@ class InAppUpdaterTest {
         assertEquals("OpenZeekr-v0.3.1.7-release.apk", picked!!.name)
         assertNull(picked.sha256Url)
     }
+
+    @Test
+    fun selectApkAsset_prefersZeekrUnleashedReleaseApk() {
+        val raw = """
+            [
+              {"name": "VoiceCompanion-Jarvis-dev-release.apk", "browser_download_url": "https://example.com/jarvis.apk", "size": 11000},
+              {"name": "ZeekrUnleashed-dev-release.apk", "browser_download_url": "https://example.com/zu.apk", "size": 36000000},
+              {"name": "ZeekrUnleashed-dev-release.apk.sha256", "browser_download_url": "https://example.com/zu.apk.sha256", "size": 96}
+            ]
+        """.trimIndent()
+        val picked = InAppUpdater.selectApkAsset(Json.parseToJsonElement(raw).jsonArray)
+        assertNotNull(picked)
+        assertEquals("ZeekrUnleashed-dev-release.apk", picked!!.name)
+        assertEquals("https://example.com/zu.apk.sha256", picked.sha256Url)
+    }
 }

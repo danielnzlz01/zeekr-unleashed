@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit
  */
 object InAppUpdater {
     private const val TAG = "in_app_updater"
-    private const val REPO = "danielnzlz01/openzeekr"
+    private const val REPO = "danielnzlz01/zeekr-unleashed"
     private const val CACHE_DIR = "updates"
 
     data class ApkAsset(
@@ -417,8 +417,13 @@ object InAppUpdater {
         }
         val chosen = apks.firstOrNull {
             val l = it.name.lowercase(Locale.US)
-            l.startsWith("openzeekr") && l.contains("release")
+            l.startsWith("zeekrunleashed") && l.contains("release")
         }
+            ?: apks.firstOrNull { it.name.lowercase(Locale.US).startsWith("zeekrunleashed") }
+            ?: apks.firstOrNull {
+                val l = it.name.lowercase(Locale.US)
+                l.startsWith("openzeekr") && l.contains("release")
+            }
             ?: apks.firstOrNull { it.name.lowercase(Locale.US).startsWith("openzeekr") }
             ?: apks.firstOrNull { it.name.lowercase(Locale.US).contains("release") }
             ?: apks.firstOrNull()

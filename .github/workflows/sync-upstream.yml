@@ -131,15 +131,27 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           MERGE_OK=false
+          PRE_MERGE_SHA=$(git rev-parse HEAD)
           if git merge --no-edit -X patience "refs/tags/upstream/${UPSTREAM_TAG}"; then
+            if ! git diff --quiet "${PRE_MERGE_SHA}" HEAD -- README.md; then
+              git checkout "${PRE_MERGE_SHA}" -- README.md
+              git commit --amend --no-edit
+            fi
             MERGE_OK=true
           else
-            # Auto-resolve ONLY strictly safe upstream-owned docs/translations; never guess on Kotlin/Java code!
+            # Auto-resolve ONLY strictly safe docs/translations; keep fork README.md (--ours) and never guess on code!
             UNMERGED=$(git diff --name-only --diff-filter=U || true)
             CODE_CONFLICTS=""
             for f in ${UNMERGED}; do
               case "${f}" in
-                CHANGELOG.md|README.md|wear/build.gradle.kts)
+                README.md)
+                  if git checkout --ours -- "${f}" 2>/dev/null && git add -- "${f}"; then
+                    :
+                  else
+                    CODE_CONFLICTS="${CODE_CONFLICTS}${f}"$'\n'
+                  fi
+                  ;;
+                CHANGELOG.md)
                   if git checkout --theirs -- "${f}" 2>/dev/null && git add -- "${f}"; then
                     :
                   else
@@ -165,6 +177,8 @@ jobs:
 
             REMAINING=$(git diff --name-only --diff-filter=U || true)
             if [ -z "${REMAINING}" ] && [ -z "${CODE_CONFLICTS}" ]; then
+              git checkout "${PRE_MERGE_SHA}" -- README.md
+              git add -- README.md
               git commit --no-edit
               MERGE_OK=true
             else

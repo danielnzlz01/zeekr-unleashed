@@ -61,7 +61,7 @@ object CloudySkyClient {
     const val MID_DRIVE_SUNNY_DIRECT_WM2 = 300.0
     private const val CACHE_MAX_AGE_MS = 20 * 60_000L // 20 minutes
     private const val CACHE_MAX_DIST_METERS = 5_000.0 // 5 km
-    private const val USER_AGENT = "OpenZeekr/1.0 (+https://github.com/danielnzlz01/openzeekr)"
+    private const val USER_AGENT = "ZeekrUnleashed/1.0 (+https://github.com/danielnzlz01/zeekr-unleashed)"
     private const val RETRY_DELAY_MS = 1_200L
 
     @Volatile

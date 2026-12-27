@@ -21,7 +21,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.openzeekr.app"
+        applicationId = "com.zeekrunleashed.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 25

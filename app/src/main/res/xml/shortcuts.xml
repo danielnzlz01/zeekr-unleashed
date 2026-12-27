@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/jarvis_shortcut_long">
         <intent
             android:action="com.openzeekr.app.ACTION_JARVIS_VOICE"
-            android:targetPackage="com.openzeekr.app"
+            android:targetPackage="com.zeekrunleashed.app"
             android:targetClass="com.openzeekr.app.voice.VoiceTriggerActivity" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding

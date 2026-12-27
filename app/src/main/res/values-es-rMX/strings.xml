@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">OpenZeekr</string>
+    <string name="app_name">ZeekrUnleashed</string>
     <string name="send_to_car_label">Enviar a Zeekr</string>
 
     <!-- AppRoot / navigation scaffold -->

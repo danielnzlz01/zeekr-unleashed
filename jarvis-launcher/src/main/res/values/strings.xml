@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Jarvis</string>
-    <string name="openzeekr_missing">Install OpenZeekr to use Jarvis.</string>
+    <string name="openzeekr_missing">Install ZeekrUnleashed to use Jarvis.</string>
 </resources>

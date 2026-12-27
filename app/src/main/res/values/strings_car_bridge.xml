@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="zeekr_unleashed_app_name" translatable="false">ZeekrUnleashed</string>
     <!-- ===== New Tabs (Automations & Trackers) ===== -->
     <string name="nav_tab_automations">Automations</string>
     <string name="nav_tab_trackers">Trackers</string>

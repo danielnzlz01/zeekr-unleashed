@@ -60,6 +60,7 @@ class App : Application(), DepsHolder {
         com.openzeekr.app.autosunshade.AutoSunshadeScheduler.syncSchedule(this)
         com.openzeekr.app.backup.BackupWorker.syncSchedule(this)
         com.openzeekr.app.parkgate.CloudRemoteParkObserver.syncSchedule(this)
+        com.openzeekr.app.widget.WidgetUpgradeRefreshReceiver.refreshIfAppUpdated(this, deps.appScope)
         deps.appScope.launch {
             deps.vehicleState.state.collect { status ->
                 if (status != null) {

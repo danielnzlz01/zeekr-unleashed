@@ -19,7 +19,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="@string/app_name"
+        android:label="@string/zeekr_unleashed_app_name"
         android:localeConfig="@xml/locales_config"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
@@ -31,7 +31,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="@string/zeekr_unleashed_app_name"
             android:theme="@style/Theme.OpenZeekr">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -332,6 +332,16 @@
         <receiver
             android:name=".autosunshade.AutoSunshadeInternalReceiver"
             android:exported="false" />
+
+        <!-- Re-push fresh RemoteViews to Glance + classic widgets on APK upgrade or reboot so resource ID shifts never break widgets. -->
+        <receiver
+            android:name=".widget.WidgetUpgradeRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Jarvis Voice Assistant (Gemini 3.5 Flash-Lite): instant-listen overlay + shortcut + alias + Quick Tile + Widget -->
         <activity

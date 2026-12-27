@@ -33,7 +33,7 @@ object RainCheckClient {
         UNKNOWN,
     }
 
-    private const val USER_AGENT = "OpenZeekr/1.0 (+https://github.com/danielnzlz01/openzeekr)"
+    private const val USER_AGENT = "ZeekrUnleashed/1.0 (+https://github.com/danielnzlz01/zeekr-unleashed)"
     private const val RETRY_DELAY_MS = 1_200L
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }

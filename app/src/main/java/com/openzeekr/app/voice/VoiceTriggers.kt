@@ -69,4 +69,14 @@ class JarvisVoiceWidgetReceiver : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(id, views)
         }
     }
+
+    companion object {
+        fun refreshAll(context: Context) {
+            val appCtx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(appCtx) ?: return
+            val ids = mgr.getAppWidgetIds(android.content.ComponentName(appCtx, JarvisVoiceWidgetReceiver::class.java))
+            if (ids.isEmpty()) return
+            JarvisVoiceWidgetReceiver().onUpdate(appCtx, mgr, ids)
+        }
+    }
 }

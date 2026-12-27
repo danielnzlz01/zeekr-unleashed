@@ -14,22 +14,33 @@ import android.widget.Toast;
 public final class JarvisLauncherActivity extends Activity {
 
     private static final String ACTION_JARVIS_VOICE = "com.openzeekr.app.ACTION_JARVIS_VOICE";
-    private static final String OPENZEEKR_PKG = "com.openzeekr.app";
+    private static final String[] TARGET_PACKAGES = {
+            "com.zeekrunleashed.app",
+            "com.openzeekr.app",
+    };
     private static final String VOICE_ACTIVITY = "com.openzeekr.app.voice.VoiceTriggerActivity";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Intent target = new Intent(ACTION_JARVIS_VOICE);
-        target.setClassName(OPENZEEKR_PKG, VOICE_ACTIVITY);
-        target.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        try {
-            startActivity(target);
-            overridePendingTransition(0, 0);
-        } catch (ActivityNotFoundException e) {
+        boolean launched = false;
+        for (String pkg : TARGET_PACKAGES) {
+            Intent target = new Intent(ACTION_JARVIS_VOICE);
+            target.setClassName(pkg, VOICE_ACTIVITY);
+            target.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            try {
+                startActivity(target);
+                overridePendingTransition(0, 0);
+                launched = true;
+                break;
+            } catch (ActivityNotFoundException ignored) {
+                // Try fallback package
+            }
+        }
+        if (!launched) {
             Toast.makeText(this, R.string.openzeekr_missing, Toast.LENGTH_LONG).show();
         }
         finish();

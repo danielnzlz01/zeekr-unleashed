@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
 object RadxaOtaManager {
 
     private const val TAG = "radxa_ota"
-    private const val REPO = "danielnzlz01/zeekr-shortcut-car"
+    private const val REPO = "danielnzlz01/zeekr-unleashed-car"
     private const val ASSET_NAME = "radxa-bt-hud-arm64"
     private const val SHA_ASSET_NAME = "radxa-bt-hud-arm64.sha256"
     private const val DIR_NAME = "radxa_ota"

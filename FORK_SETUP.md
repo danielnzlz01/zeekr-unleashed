@@ -1,18 +1,18 @@
-# Fork Setup & Upstream Sync Guide (`danielnzlz01/openzeekr`)
+# Fork Setup & Upstream Sync Guide (`danielnzlz01/zeekr-unleashed`)
 
 This fork adds modular automations isolated under `app/src/main/java/com/openzeekr/app/`:
 - **ParkGate & Manual Valet Mode (`parkgate/`)** + **Bluetooth-Disconnect Auto-Sentry (`btautosentry/`)**.
 - **Auto Sunshade (`autosunshade/`)** with offline `zeekr-shortcut-car` sync, Cloudy Daylight Open + Parked Sunny Watch, and per-zone Covered Parking.
 - **Two-Stage Cabin Overheat Protection (`overheat/`)** with Open-Meteo + MET Norway Rain Guard & Sunset Window Seal.
 - **Passive Parked Drain Tracker (`parkeddrain/`)**, **Smart Climate Hold (`smartclimate/`)**, **Sentry ntfy Bridge + `DCIM/Sentry` Export (`sentryntfy/`)**, **Command Execution Confirmation Tracker**, **Grouped Samsung Lock Screen Widgets + QS Tiles + Pocket Guard (`widget/`)**, and **Per-App Language Override (`applang/`)**.
-- **In-app Auto-Updater** pointed at `danielnzlz01/openzeekr` releases (`UpdateChecker.kt`).
+- **In-app Auto-Updater** pointed at `danielnzlz01/zeekr-unleashed` releases (`UpdateChecker.kt`).
 - **Automated Signed APK CI/CD** in `.github/workflows/build-fork-apk.yml` and daily upstream sync in `.github/workflows/sync-upstream.yml`.
 
 ---
 
 ## 1. Configure GitHub Actions Secrets (One-Time Setup)
 
-Open **GitHub → `danielnzlz01/openzeekr` → Settings → Secrets and variables → Actions → New repository secret** and add the secrets below.
+Open **GitHub → `danielnzlz01/zeekr-unleashed` → Settings → Secrets and variables → Actions → New repository secret** and add the secrets below.
 
 > **Important:** Always sign with the **same release keystore** across builds so Android lets you install updates directly on top of your existing app without uninstalling or losing your login/settings.
 
@@ -70,7 +70,7 @@ base64 -i openzeekr-release.jks | tr -d '\n' | pbcopy
 
 ## 2. Publishing Updates to Your Phone
 
-The in-app updater checks `https://api.github.com/repos/danielnzlz01/openzeekr/releases/latest`.
+The in-app updater checks `https://api.github.com/repos/danielnzlz01/zeekr-unleashed/releases/latest`.
 
 - **Trigger a release via tag:**
   ```bash

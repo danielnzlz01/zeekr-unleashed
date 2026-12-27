@@ -1,6 +1,6 @@
 # OpenZeekr (Modified Fork) — Feature & Architecture Guide
 
-This document tracks every custom feature built on top of upstream [`borconi/openzeekr`](https://github.com/borconi/openzeekr) in `danielnzlz01/openzeekr`, where each feature lives in the app UI, and how it integrates with the companion head-unit app [`danielnzlz01/zeekr-shortcut-car`](https://github.com/danielnzlz01/zeekr-shortcut-car).
+This document tracks every custom feature built on top of upstream [`borconi/openzeekr`](https://github.com/borconi/openzeekr) in `danielnzlz01/zeekr-unleashed`, where each feature lives in the app UI, and how it integrates with the companion head-unit app [`danielnzlz01/zeekr-unleashed-car`](https://github.com/danielnzlz01/zeekr-unleashed-car).
 
 All fork features are isolated in dedicated packages (`carbridge`, `autosunshade`, `overheat`, `parkgate`, `btautosentry`, `parkeddrain`, `smartclimate`, `sentryntfy`, `updater`, `applang`, `resilience`) with minimal 1–2 line hooks in upstream files so upstream releases merge cleanly.
 
@@ -84,7 +84,7 @@ OpenZeekr on the phone is the **single source of truth** for all synced car-side
 ## 6. Modular In-App Auto-Updater & CI Guardrails
 
 - **In-App APK Auto-Updater (`com.openzeekr.app.updater`):**
-  - [`InAppUpdater`](../app/src/main/java/com/openzeekr/app/updater/InAppUpdater.kt) + [`InAppUpdateHost`](../app/src/main/java/com/openzeekr/app/updater/InAppUpdateHost.kt) download the release `.apk` directly from `danielnzlz01/openzeekr` GitHub Releases into `cacheDir/updates/`, show live MB/% progress, verify exact byte length + ZIP `PK\x03\x04` magic + `.sha256` sidecar checksum, handle Android's one-time `REQUEST_INSTALL_PACKAGES` redirect (auto-resuming on return), and launch Android's package installer via `FileProvider`.
+  - [`InAppUpdater`](../app/src/main/java/com/openzeekr/app/updater/InAppUpdater.kt) + [`InAppUpdateHost`](../app/src/main/java/com/openzeekr/app/updater/InAppUpdateHost.kt) download the release `.apk` directly from `danielnzlz01/zeekr-unleashed` GitHub Releases into `cacheDir/updates/`, show live MB/% progress, verify exact byte length + ZIP `PK\x03\x04` magic + `.sha256` sidecar checksum, handle Android's one-time `REQUEST_INSTALL_PACKAGES` redirect (auto-resuming on return), and launch Android's package installer via `FileProvider`.
 - **4-Part Fork Versioning (`vX.Y.Z.N`) & Upstream Sync CI (`.github/workflows/sync-upstream.yml` & `build-fork-apk.yml`):**
   - Base `versionCode` / `versionName` in `app/build.gradle.kts` stay untouched so upstream rebases/merges never conflict; CI injects `-PforkVersionName=X.Y.Z.N` and `-PforkVersionCode=base*1000+N` at build time.
   - Daily upstream sync fetches `borconi/openzeekr` tags into an isolated `refs/tags/upstream/v*` namespace, detects unmerged stable releases via **`git merge-base --is-ancestor`**, verifies `./gradlew verifyTest :app:lintDebug` before pushing, and opens a tracking issue instead of pushing if conflicts or test failures occur.
