@@ -595,7 +595,7 @@ object SentryNtfyClient {
         val parsed = com.openzeekr.app.carbridge.CarBridgeStore.parseLiveStatusJson(
             rawJson = match.message,
             receivedAtMs = System.currentTimeMillis(),
-        ) ?: return@withContext null
+        )?.copy(transport = "ntfy") ?: return@withContext null
         LiveStatusReply(parsed, match.message)
     }
 

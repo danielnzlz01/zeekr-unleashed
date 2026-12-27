@@ -589,12 +589,19 @@ class CarBridgeStore private constructor(private val prefs: SharedPreferences) {
     }
 
     fun updateLiveStatus(status: CarLiveStatus, rawJson: String? = null) {
-        _liveStatus.value = status
+        val resolvedTransport = status.transport?.takeIf { it.isNotBlank() }
+            ?: _liveStatus.value?.transport?.takeIf { it.isNotBlank() }
+        val normalized = if (resolvedTransport != status.transport) {
+            status.copy(transport = resolvedTransport)
+        } else {
+            status
+        }
+        _liveStatus.value = normalized
         if (!rawJson.isNullOrBlank()) {
             prefs.edit()
                 .putString(K_LAST_LIVE_JSON, rawJson)
-                .putLong(K_LAST_LIVE_AT_MS, status.receivedAtMs)
-                .putString(K_LAST_LIVE_TRANSPORT, status.transport.orEmpty())
+                .putLong(K_LAST_LIVE_AT_MS, normalized.receivedAtMs)
+                .putString(K_LAST_LIVE_TRANSPORT, normalized.transport.orEmpty())
                 .apply()
         }
         // Only adopt car cfgVersion when this phone already has a local config history (avoid falsely

@@ -49,6 +49,11 @@ class ParkingSpotMemoStore private constructor(private val appCtx: Context) {
 
     fun current(): ParkingSpotMemo = _state.value
 
+    @Synchronized
+    fun reload() {
+        _state.value = read()
+    }
+
     fun saveNote(note: String, lat: Double?, lng: Double?) {
         val clean = note.trim().take(120)
         val cur = _state.value
@@ -351,6 +356,11 @@ class LiveDriveTrailStore private constructor(private val context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(loadFromPrefs())
     val state: StateFlow<LiveDriveTrailState> = _state.asStateFlow()
+
+    @Synchronized
+    fun reload() {
+        _state.value = loadFromPrefs()
+    }
 
     // In-memory UI state for the "Last drive" cloud trackpoints toggle so tab switches preserve it too.
     private val _showingLastDrive = MutableStateFlow(false)

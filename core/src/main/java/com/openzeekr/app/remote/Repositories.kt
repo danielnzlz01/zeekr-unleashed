@@ -78,8 +78,10 @@ class RemoteControlRepository(private val store: ConfigStore, private val client
     private var lastStatusRawDiag: String? = null
 
     /** Process-wide cache of the azure vehicle-config lookup per VIN (one fetch yields both the real
-     *  exterior paint AND the model series name). A cached entry with both fields blank = looked up, none. */
+     *  exterior paint AND the model series name). Only non-empty results are cached permanently; transient
+     *  failures back off briefly via [configMissAtMs] instead of poisoning the whole process with grey paint. */
     private val configCache = java.util.concurrent.ConcurrentHashMap<String, VehicleConfigInfo>()
+    private val configMissAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** The two identity fields we read from the azure config endpoint. Blank string = present-but-empty. */
     private data class VehicleConfigInfo(val colorName: String, val seriesName: String, val rightHandDrive: Boolean? = null)
@@ -246,6 +248,33 @@ class RemoteControlRepository(private val store: ConfigStore, private val client
         }
     }
 
+    /**
+     * Last known model & exterior paint for [vin] (in-memory [configCache] first, then persisted
+     * [SecretsConfig] fallback). Lets VehicleScreen & ParkingScreen render the real paint on frame 1
+     * instead of flashing neutral grey while cloud requests are in flight or failing transiently.
+     */
+    fun cachedVehicleInfo(vin: String): VehicleInfo? {
+        if (vin.isBlank()) return null
+        val mem = configCache[vin]
+        val cur = store.current()
+        val persistedMatches = cur.cachedVehicleVin == vin
+        val model = mem?.seriesName?.ifBlank { null }
+            ?: cur.cachedVehicleModel.takeIf { persistedMatches && it.isNotBlank() }
+        val color = mem?.colorName?.ifBlank { null }
+            ?: cur.cachedVehicleColor.takeIf { persistedMatches && it.isNotBlank() }
+        if (model == null && color == null) return null
+        return VehicleInfo(
+            model = model,
+            colorName = color,
+            nickName = cur.carNickname.ifBlank { null },
+            photoUrl = null,
+            vehicleId = null,
+            isOwner = cur.isOwner,
+            vin = vin,
+            rightHandDrive = mem?.rightHandDrive,
+        )
+    }
+
     /** Garage lookup: the car's model / colour / render / nickname (best-effort). Also
      *  refreshes the persisted `isOwner` flag so provisioning picks owner vs shared correctly
      *  even on a session that logged in before that flag was captured. */
@@ -283,16 +312,41 @@ class RemoteControlRepository(private val store: ConfigStore, private val client
             // the car. The AUTHORITATIVE source for both is the azure config endpoint: data.exDecoration.
             // featureName ("Mystic Lilac"/"Tech Grey") and data.seriesName ("Zeekr 7GT EU"/"Zeekr 001 ...").
             // Prefer them whenever present (one call, cached per VIN); fall back to the vehicle-list values
-            // only when the lookup fails or a field is blank.
+            // or our persisted VIN cache when the lookup fails or a field is blank.
+            val curCfg = store.current()
+            val persistedColor = curCfg.cachedVehicleColor.takeIf { curCfg.cachedVehicleVin == activeVin && it.isNotBlank() }
+            val persistedModel = curCfg.cachedVehicleModel.takeIf { curCfg.cachedVehicleVin == activeVin && it.isNotBlank() }
             val colored = if (info != null && activeVin.isNotBlank()) {
                 val cfg = vehicleConfigInfo(activeVin)
+                val resolvedColor = cfg?.colorName?.ifBlank { null }
+                    ?: info.colorName?.takeIf { it.isNotBlank() }
+                    ?: persistedColor
+                val resolvedModel = cfg?.seriesName?.ifBlank { null }
+                    ?: info.model?.takeIf { it.isNotBlank() }
+                    ?: persistedModel
                 info.copy(
-                    colorName = cfg?.colorName?.ifBlank { null } ?: info.colorName,
-                    model = cfg?.seriesName?.ifBlank { null } ?: info.model,
+                    colorName = resolvedColor,
+                    model = resolvedModel,
                     rightHandDrive = cfg?.rightHandDrive,
                 )
             } else info
-            colored?.also { if (it.isOwner != store.current().isOwner) store.update { c -> c.copy(isOwner = it.isOwner) } }
+            colored?.also { resolved ->
+                val needOwner = resolved.isOwner != curCfg.isOwner
+                val newModel = resolved.model?.takeIf { it.isNotBlank() } ?: persistedModel.orEmpty()
+                val newColor = resolved.colorName?.takeIf { it.isNotBlank() } ?: persistedColor.orEmpty()
+                val needCache = activeVin.isNotBlank() && (newModel.isNotBlank() || newColor.isNotBlank()) &&
+                    (curCfg.cachedVehicleVin != activeVin || curCfg.cachedVehicleModel != newModel || curCfg.cachedVehicleColor != newColor)
+                if (needOwner || needCache) {
+                    store.update { c ->
+                        c.copy(
+                            isOwner = resolved.isOwner,
+                            cachedVehicleVin = if (needCache) activeVin else c.cachedVehicleVin,
+                            cachedVehicleModel = if (needCache) newModel else c.cachedVehicleModel,
+                            cachedVehicleColor = if (needCache) newColor else c.cachedVehicleColor,
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -302,11 +356,14 @@ class RemoteControlRepository(private val store: ConfigStore, private val client
      * (`data.exDecoration.featureName`, e.g. "Mystic Lilac" / "Tech Grey") AND the model series
      * (`data.seriesName`, e.g. "Zeekr 7GT EU" / "Zeekr 001 ..."). The TSP vehicle-list leaves colorName
      * null for many cars and carries no human model name (only an internal platform code like "CC1E"), so
-     * this endpoint is the authoritative source for BOTH - one call, cached per VIN. Returns null on any
-     * failure (auth/parse), in which case the hero keeps the vehicle-list values / model-default paint.
+     * this endpoint is the authoritative source for BOTH - one call, cached per VIN. Transient failures
+     * back off for 30s instead of permanently caching an empty miss.
      */
     private suspend fun vehicleConfigInfo(vin: String): VehicleConfigInfo? {
         configCache[vin]?.let { return it }
+        val nowMs = System.currentTimeMillis()
+        val lastMiss = configMissAtMs[vin] ?: 0L
+        if (lastMiss > 0L && nowMs - lastMiss in 0L until 30_000L) return null
         val info = runCatching {
             val url = "${store.current().azureHost}/overseas-app/ucd/service/vehicle/config/$vin"
             val data = client.api.vehicleConfig(url).data as? kotlinx.serialization.json.JsonObject
@@ -318,7 +375,12 @@ class RemoteControlRepository(private val store: ConfigStore, private val client
             val series = str(data?.get("seriesName"))
             VehicleConfigInfo(colorName = color, seriesName = series, rightHandDrive = steeringSide(data))
         }.getOrNull()
-        configCache[vin] = info ?: VehicleConfigInfo("", "")   // cache the miss too (don't re-fetch every poll)
+        if (info != null && (info.colorName.isNotBlank() || info.seriesName.isNotBlank())) {
+            configCache[vin] = info
+            configMissAtMs.remove(vin)
+        } else {
+            configMissAtMs[vin] = nowMs
+        }
         com.openzeekr.app.util.Logx.d("veh",
             "config for …${vin.takeLast(4)}: paint=${info?.colorName?.ifBlank { null } ?: "(none)"} " +
                 "series=${info?.seriesName?.ifBlank { null } ?: "(none)"}")

@@ -37,8 +37,9 @@ data class BackupRestoreResult(
 
 /**
  * R8-safe manual DOM JSON serializer/deserializer for OpenZeekr user settings, automations,
- * Trusted Areas, trackers (Parked Drain, Trips, Charging + receipts), AA enhancements, and
- * `ntfy` bridge config.
+ * Trusted Areas, trackers (Parked Drain, Trips, Charging + receipts), Jarvis voice assistant
+ * config (including user-supplied Gemini API key), Pocket Guard, AA enhancements/BT pairings,
+ * Sentry event history, park memo/trail, and `ntfy` bridge config.
  *
  * Security boundary: NEVER exports Zeekr account passwords, Zeekr cloud tokens, or Digital Key
  * private keys, and only restores into explicitly allowlisted SharedPreferences & JSON data files.
@@ -49,7 +50,7 @@ object BackupSerializer {
     const val DEFAULT_FILE_NAME = "OpenZeekr_Backup.json"
     const val MAX_BACKUP_BYTES = 4 * 1024 * 1024 // 4 MB safety cap
 
-    /** Allowlisted non-credential SharedPreferences files owned by fork features + AA prefs. */
+    /** Allowlisted SharedPreferences files owned by fork features + AA prefs. */
     val BACKUP_PREF_NAMES: List<String> = listOf(
         "bt_auto_sentry_prefs",
         "openzeekr_auto_sunshade.prefs",
@@ -67,6 +68,16 @@ object BackupSerializer {
         "oz_frequent_place_overrides_v1",
         "oz_frequent_place_hidden_v1",
         "AA_SETTINGS",
+        "aa_device_selection",
+        "known_bt_devices",
+        "outside_temp_service",
+        "voice_assistant_prefs",
+        "openzeekr_widget_confirm.prefs",
+        "climate_prefs",
+        "openzeekr_sentry_events.prefs",
+        "openzeekr_sentry_gallery_export.prefs",
+        "oz_parking_spot_memo_v1",
+        "oz_live_drive_trail",
     )
 
     /** Allowlisted JSON data files in `filesDir` (large trip & charging histories). */
@@ -296,5 +307,9 @@ object BackupSerializer {
         runCatching { CarLogsStore.get(appCtx).reload() }
         runCatching { FoldableUiStore.get(appCtx).reload() }
         runCatching { UiCollapseStore.get(appCtx).reload() }
+        runCatching { SentryNtfyStore.get(appCtx).reload() }
+        runCatching { com.openzeekr.app.voice.VoiceAssistantStore.get(appCtx).reload() }
+        runCatching { com.openzeekr.app.ui.ParkingSpotMemoStore.get(appCtx).reload() }
+        runCatching { com.openzeekr.app.ui.LiveDriveTrailStore.get(appCtx).reload() }
     }
 }

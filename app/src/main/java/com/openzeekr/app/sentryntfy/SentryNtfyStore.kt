@@ -177,6 +177,11 @@ class SentryNtfyStore private constructor(
 
     fun current(): SentryNtfyConfig = _state.value
 
+    @Synchronized
+    fun reload() {
+        _state.value = read()
+    }
+
     fun setManualStatus(status: ManualSnapshotStatus) {
         _manualStatus.value = status
     }

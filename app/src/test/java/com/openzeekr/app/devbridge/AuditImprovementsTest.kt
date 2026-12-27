@@ -74,6 +74,45 @@ class AuditImprovementsTest {
     }
 
     @Test
+    fun backupSerializerPreservesMigrationStoresAndJarvisKey() {
+        val encoded = BackupSerializer.encodePayload(
+            prefMaps = mapOf(
+                "voice_assistant_prefs" to mapOf(
+                    "gemini_api_key" to "AIza-test-key",
+                    "gemini_model" to "gemini-3.5-flash-lite",
+                ),
+                "openzeekr_widget_confirm.prefs" to mapOf("pocket_guard" to true),
+                "climate_prefs" to mapOf("target_temp_c" to 21.5f),
+                "aa_device_selection" to mapOf("selected_mac" to "11:22:33:44:55:66"),
+                "known_bt_devices" to mapOf("devices" to setOf("Zeekr 7X")),
+                "outside_temp_service" to mapOf("enabled" to true),
+                "openzeekr_sentry_events.prefs" to mapOf("events_json_v2" to "[]"),
+                "openzeekr_sentry_gallery_export.prefs" to mapOf("exported_keys" to setOf("k1")),
+                "oz_parking_spot_memo_v1" to mapOf("note" to "Level B2"),
+                "oz_live_drive_trail" to mapOf("points_json" to "[]"),
+                "openzeekr_secure_config" to mapOf("password" to "never-export-here"),
+            ),
+            ntfySection = null,
+            exportedAtMs = 1_766_800_000_000L,
+        )
+        val decoded = BackupSerializer.decodePayload(encoded)
+        assertNotNull(decoded)
+        decoded!!
+        assertEquals("AIza-test-key", decoded.prefs["voice_assistant_prefs"]?.get("gemini_api_key"))
+        assertEquals("gemini-3.5-flash-lite", decoded.prefs["voice_assistant_prefs"]?.get("gemini_model"))
+        assertEquals(true, decoded.prefs["openzeekr_widget_confirm.prefs"]?.get("pocket_guard"))
+        assertEquals(21.5f, decoded.prefs["climate_prefs"]?.get("target_temp_c"))
+        assertEquals("11:22:33:44:55:66", decoded.prefs["aa_device_selection"]?.get("selected_mac"))
+        assertEquals(setOf("Zeekr 7X"), decoded.prefs["known_bt_devices"]?.get("devices"))
+        assertEquals(true, decoded.prefs["outside_temp_service"]?.get("enabled"))
+        assertEquals("[]", decoded.prefs["openzeekr_sentry_events.prefs"]?.get("events_json_v2"))
+        assertEquals(setOf("k1"), decoded.prefs["openzeekr_sentry_gallery_export.prefs"]?.get("exported_keys"))
+        assertEquals("Level B2", decoded.prefs["oz_parking_spot_memo_v1"]?.get("note"))
+        assertEquals("[]", decoded.prefs["oz_live_drive_trail"]?.get("points_json"))
+        assertFalse(decoded.prefs.containsKey("openzeekr_secure_config"))
+    }
+
+    @Test
     fun parseParkPhotoReplyValidatesImageMagicHeader() {
         val jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00, 0x10)
         val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A)

@@ -247,6 +247,11 @@ data class SecretsConfig(
     /** User-set display name for the car (shown in the top bar). Blank = use the model
      *  name. The cloud rename API (modify-vehicle / vehNickname) is wired separately. */
     val carNickname: String = "",
+    /** Last successfully resolved model & paint colour for [cachedVehicleVin], so the 3D hero
+     *  renders the real paint immediately on launch and survives transient Azure config failures. */
+    val cachedVehicleVin: String = "",
+    val cachedVehicleModel: String = "",
+    val cachedVehicleColor: String = "",
 
     // ---- appearance (UI only) ----
     /** Which look the app wears: "studio_auto" (the new design, following the system's light/dark setting),

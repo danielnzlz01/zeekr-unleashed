@@ -495,7 +495,7 @@ object CarBtBridgeClient {
         val parsed = CarBridgeStore.parseLiveStatusJson(
             rawJson = reply.message,
             receivedAtMs = System.currentTimeMillis(),
-        ) ?: return null
+        )?.copy(transport = "bt") ?: return null
         return SentryNtfyClient.LiveStatusReply(parsed, reply.message)
     }
 

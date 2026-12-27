@@ -1074,7 +1074,7 @@ class AutoSunshadeWorker(
                 ntfyCfg.topic,
             )?.also { rep ->
                 com.openzeekr.app.carbridge.CarBridgeStore.get(applicationContext)
-                    .updateLiveStatus(rep.status, rep.rawJson)
+                    .updateLiveStatus(rep.status.copy(transport = "bt"), rep.rawJson)
             }?.status
         } else {
             null

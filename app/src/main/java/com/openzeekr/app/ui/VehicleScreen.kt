@@ -136,20 +136,26 @@ fun VehicleScreen(
     val bridgeStore = remember(ctx) { com.openzeekr.app.carbridge.CarBridgeStore.get(ctx) }
     val liveStatus by bridgeStore.liveStatus.collectAsState()
     val ntfyCfg by remember(ctx) { com.openzeekr.app.sentryntfy.SentryNtfyStore.get(ctx).state }.collectAsState()
-    var info by remember { mutableStateOf<VehicleInfo?>(null) }
+    var info by remember(cfg.vin) { mutableStateOf(deps.control.cachedVehicleInfo(cfg.vin)) }
     var traffic by remember { mutableStateOf<com.openzeekr.app.net.model.TrafficReport?>(null) }
 
     // Keyed on the ACTIVE vin so switching cars re-fetches identity (hero card model/colour),
     // status, capabilities and traffic for the newly-selected car — not just once at first load.
     LaunchedEffect(cfg.vin) {
-        info = null   // clear the previous car's identity so the hero card doesn't show it stale
+        info = deps.control.cachedVehicleInfo(cfg.vin) // seed cached paint/model for this VIN immediately (no grey flash)
         deps.capabilities.reload()
         deps.vehicleState.refresh()
         // Live car status over ntfy is strictly on-demand (tap the Cloud/Live pill in LiveTelemetryBar)
         // so switching tabs never burns ntfy quota.
         when (val r = deps.control.vehicleInfo()) {
             is CallResult.Ok -> r.value?.let { vi ->
-                info = vi
+                val prev = info
+                info = if (prev != null && (prev.vin == null || prev.vin == vi.vin)) {
+                    vi.copy(
+                        colorName = vi.colorName?.takeIf { it.isNotBlank() } ?: prev.colorName,
+                        model = vi.model?.takeIf { it.isNotBlank() } ?: prev.model,
+                    )
+                } else vi
                 val nn = vi.nickName
                 if (nn != null && nn.isNotBlank() && deps.config.current().carNickname.isBlank())
                     deps.config.update { it.copy(carNickname = nn) }

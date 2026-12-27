@@ -48,6 +48,10 @@ class VoiceAssistantStore private constructor(appCtx: Context) {
 
     fun current(): VoiceAssistantConfig = _state.value
 
+    fun reload() {
+        _state.value = load()
+    }
+
     private fun load(): VoiceAssistantConfig {
         val rawModel = prefs.getString(KEY_MODEL, VoiceAssistantConfig.DEFAULT_MODEL)
         val normalizedModel = VoiceAssistantConfig.normalizeModelName(rawModel)

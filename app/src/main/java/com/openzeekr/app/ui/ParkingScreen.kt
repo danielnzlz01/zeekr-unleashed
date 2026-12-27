@@ -260,10 +260,19 @@ internal fun rememberResolvedLocationContext(
     }
 
     // 3D Car sprite matching live heading & car paint color (full wheels + glass, West-mirror fallback)
-    var vehicleInfo by remember { mutableStateOf<VehicleInfo?>(null) }
+    var vehicleInfo by remember(cfg.vin) { mutableStateOf(deps.control.cachedVehicleInfo(cfg.vin)) }
     LaunchedEffect(cfg.vin) {
+        vehicleInfo = deps.control.cachedVehicleInfo(cfg.vin)
         when (val r = deps.control.vehicleInfo()) {
-            is CallResult.Ok -> vehicleInfo = r.value
+            is CallResult.Ok -> r.value?.let { vi ->
+                val prev = vehicleInfo
+                vehicleInfo = if (prev != null && (prev.vin == null || prev.vin == vi.vin)) {
+                    vi.copy(
+                        colorName = vi.colorName?.takeIf { it.isNotBlank() } ?: prev.colorName,
+                        model = vi.model?.takeIf { it.isNotBlank() } ?: prev.model,
+                    )
+                } else vi
+            }
             is CallResult.Err -> Unit
         }
     }
