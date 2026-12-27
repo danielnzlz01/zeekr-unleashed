@@ -114,10 +114,17 @@ fun SentryNtfySection(
     }
 
     fun applyEndpoint(rawServer: String, rawTopicOrLink: String, announceMatch: Boolean = false) {
-        val (parsedServer, parsedTopic) = SentryNtfyStore.parseTopicOrLink(rawServer, rawTopicOrLink)
+        val (parsedServer, parsedTopic, parsedKey) = SentryNtfyStore.parseTopicLinkWithKey(rawServer, rawTopicOrLink)
         serverDraft = parsedServer
         topicDraft = parsedTopic
-        store.update { it.copy(serverUrl = parsedServer, topic = parsedTopic) }
+        store.update { cur ->
+            val nextKey = when {
+                NtfyCrypto.isValidKey(parsedKey) -> parsedKey
+                parsedTopic != cur.topic -> ""
+                else -> cur.e2eKey
+            }
+            cur.copy(serverUrl = parsedServer, topic = parsedTopic, e2eKey = nextKey)
+        }
         if (announceMatch && SentryNtfyStore.isValidTopic(parsedTopic)) {
             snackbar(ctx.getString(R.string.sentry_ntfy_qr_paired_toast, parsedTopic.takeLast(4)))
         }

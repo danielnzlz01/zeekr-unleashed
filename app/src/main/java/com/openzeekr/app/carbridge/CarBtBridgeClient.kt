@@ -492,6 +492,14 @@ object CarBtBridgeClient {
         }.toString()
         val reply = sendCommand(context, topic, payload, readTimeoutMs = 8_000L) ?: return null
         if (!reply.ok || reply.message.isBlank()) return null
+        // Auto-bootstrap the car's 256-bit E2E pairing key over local BT (never transmitted over ntfy).
+        runCatching {
+            val obj = json.parseToJsonElement(reply.message).jsonObject
+            val btE2eKey = (obj["e2eKey"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
+            if (com.openzeekr.app.sentryntfy.NtfyCrypto.isValidKey(btE2eKey)) {
+                com.openzeekr.app.sentryntfy.SentryNtfyStore.get(context).setE2eKey(btE2eKey)
+            }
+        }
         val parsed = CarBridgeStore.parseLiveStatusJson(
             rawJson = reply.message,
             receivedAtMs = System.currentTimeMillis(),

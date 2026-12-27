@@ -112,10 +112,15 @@ class CarBridgeSyncWorker(
 
         bridgeStore.setSyncing(true)
         try {
+            val btPayload = if (ntfyCfg.hasE2eKey && payload.endsWith("}")) {
+                payload.dropLast(1) + ",\"e2eAck\":true}"
+            } else {
+                payload
+            }
             val btReply = CarBtBridgeClient.sendCommand(
                 context = applicationContext,
                 topic = ntfyCfg.topic,
-                commandJson = payload,
+                commandJson = btPayload,
                 readTimeoutMs = 8_000L,
             )
             if (btReply != null && btReply.ok) {
