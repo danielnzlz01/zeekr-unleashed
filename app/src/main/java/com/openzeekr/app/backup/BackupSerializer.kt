@@ -47,7 +47,7 @@ data class BackupRestoreResult(
 object BackupSerializer {
 
     const val FORMAT_VERSION = 1
-    const val DEFAULT_FILE_NAME = "OpenZeekr_Backup.json"
+    const val DEFAULT_FILE_NAME = "ZeekrUnleashed_Backup.json"
     const val MAX_BACKUP_BYTES = 4 * 1024 * 1024 // 4 MB safety cap
 
     /** Allowlisted SharedPreferences files owned by fork features + AA prefs. */
@@ -249,7 +249,7 @@ object BackupSerializer {
     /** Restores a previously exported backup JSON into allowlisted stores + `SentryNtfyStore` + `DevBridgeStore` and reloads live state. */
     fun importAll(context: Context, rawJson: String): BackupRestoreResult {
         val decoded = decodePayload(rawJson)
-            ?: return BackupRestoreResult(ok = false, error = "Invalid or unsupported OpenZeekr backup file")
+            ?: return BackupRestoreResult(ok = false, error = "Invalid or unsupported ZeekrUnleashed backup file")
         val appCtx = context.applicationContext
         var sections = 0
         var keys = 0

@@ -17,28 +17,37 @@ data class ReleaseInfo(val version: String, val tag: String, val url: String, va
  * Uses the JSON tree API (no serializer), so it needs no extra R8 keep rules.
  */
 object UpdateChecker {
-    private const val LATEST_URL = "https://api.github.com/repos/danielnzlz01/zeekr-unleashed/releases/latest"
-    private const val RELEASES_PAGE = "https://github.com/danielnzlz01/zeekr-unleashed/releases/latest"
+    private val REPOS = listOf(
+        "danielnzlz01/zeekr-unleashed",
+        "danielnzlz01/openzeekr",
+    )
     private val client by lazy { OkHttpClient() }
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Fetch the latest published release, or null on any error / non-2xx. */
     fun fetchLatest(): ReleaseInfo? = runCatching {
-        val req = Request.Builder().url(LATEST_URL)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "openzeekr-app")
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) { Logx.d("update", "GitHub releases HTTP ${resp.code}"); return null }
-            val o = json.parseToJsonElement(resp.body?.string() ?: return null).jsonObject
-            val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
-            ReleaseInfo(
-                version = tag.trimStart('v', 'V'),
-                tag = tag,
-                url = o["html_url"]?.jsonPrimitive?.contentOrNull ?: RELEASES_PAGE,
-                notes = o["body"]?.jsonPrimitive?.contentOrNull ?: "",
-            )
+        for (repo in REPOS) {
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/$repo/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ZeekrUnleashed-UpdateCheck")
+                .build()
+            val result = client.newCall(req).execute().use { resp ->
+                if (resp.code == 404) return@use null
+                if (!resp.isSuccessful) { Logx.d("update", "GitHub releases HTTP ${resp.code}"); return null }
+                val o = json.parseToJsonElement(resp.body?.string() ?: return null).jsonObject
+                val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
+                ReleaseInfo(
+                    version = tag.trimStart('v', 'V'),
+                    tag = tag,
+                    url = o["html_url"]?.jsonPrimitive?.contentOrNull
+                        ?: "https://github.com/$repo/releases/latest",
+                    notes = o["body"]?.jsonPrimitive?.contentOrNull ?: "",
+                )
+            }
+            if (result != null) return result
         }
+        null
     }.getOrElse { Logx.d("update", "update check failed: ${it.message}"); null }
 
     /**

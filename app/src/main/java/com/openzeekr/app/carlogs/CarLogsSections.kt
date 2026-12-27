@@ -110,7 +110,7 @@ fun ChargingTrackerSection(
         val csv = store.exportCsv()
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/csv"
-            putExtra(Intent.EXTRA_SUBJECT, "OpenZeekr Trips & Charging Logs")
+            putExtra(Intent.EXTRA_SUBJECT, "ZeekrUnleashed Trips & Charging Logs")
             putExtra(Intent.EXTRA_TEXT, csv)
         }
         runCatching {

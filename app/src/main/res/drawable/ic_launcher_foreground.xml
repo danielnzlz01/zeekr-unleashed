@@ -6,98 +6,82 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 1. Signature Zeekr 7X horizontal LED DRL lightbar crest (glow + white-hot core) -->
+    <!-- 1. Signature Zeekr 7X horizontal LED DRL lightbar crest (cyan bloom + white-hot core) -->
     <path
-        android:pathData="M 29,31.5 Q 54,27.5 79,31.5"
-        android:strokeColor="#4800E5FF"
-        android:strokeWidth="4.2"
+        android:pathData="M 30,29.5 Q 54,24.8 78,29.5"
+        android:strokeColor="#5200E5FF"
+        android:strokeWidth="4.4"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M 30.5,31.5 Q 54,27.8 77.5,31.5"
-        android:strokeColor="#F4FBFF"
-        android:strokeWidth="1.65"
+        android:pathData="M 31.2,29.5 Q 54,25.2 76.8,29.5"
+        android:strokeColor="#F6FCFF"
+        android:strokeWidth="1.9"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
 
-    <!-- 2. Upper sculpted platinum-silver "Z" blade -->
-    <path android:pathData="M 32,38.5 L 76,38.5 L 72.5,45.5 L 55.5,45.5 L 49.5,52.5 L 39.5,52.5 L 47.5,45.5 L 30.5,45.5 Z">
+    <!-- 2. Upper platinum-silver horizontal Z bar (clean right chamfer flush with the bolt) -->
+    <path android:pathData="M 31,36.5 L 68.8,36.5 L 58.8,44.2 L 31,44.2 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
                 android:startX="31"
-                android:startY="38"
-                android:endX="76"
-                android:endY="52">
+                android:startY="36.5"
+                android:endX="68.8"
+                android:endY="44.2">
                 <item android:offset="0.0" android:color="#FFFFFFFF" />
-                <item android:offset="0.55" android:color="#FFD8E4F2" />
-                <item android:offset="1.0" android:color="#FF9FB3CA" />
+                <item android:offset="0.58" android:color="#FFE2ECF8" />
+                <item android:offset="1.0" android:color="#FFB2C6DE" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 3. Lower sculpted platinum-silver "Z" blade -->
-    <path android:pathData="M 58.5,56.5 L 68.5,56.5 L 60.5,63.5 L 77.5,63.5 L 76,70.5 L 32,70.5 L 35.5,63.5 L 52.5,63.5 Z">
+    <!-- 3. Lower platinum-silver horizontal Z bar (clean left chamfer flush with the bolt) -->
+    <path android:pathData="M 49.2,63.8 L 77,63.8 L 77,71.5 L 39.2,71.5 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="32"
-                android:startY="56"
+                android:startX="39.2"
+                android:startY="63.8"
                 android:endX="77"
-                android:endY="71">
-                <item android:offset="0.0" android:color="#FF9FB3CA" />
-                <item android:offset="0.45" android:color="#FFD8E4F2" />
+                android:endY="71.5">
+                <item android:offset="0.0" android:color="#FFB2C6DE" />
+                <item android:offset="0.42" android:color="#FFE2ECF8" />
                 <item android:offset="1.0" android:color="#FFFFFFFF" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 4. Electric "Unleashed" plasma bolt slicing through the Z diagonal (soft aura + vibrant core) -->
+    <!-- 4. Bold electric "Unleashed" lightning bolt forming the Z diagonal -->
+    <!-- Soft outer plasma aura -->
     <path
-        android:pathData="M 67.5,42 L 48.5,55.5 L 57.5,55.5 L 40.5,67 L 59.5,53.5 L 50.5,53.5 Z"
-        android:fillColor="#4400E5FF" />
-    <path android:pathData="M 65.8,43.2 L 50.2,54.8 L 57.2,54.8 L 42.2,65.8 L 57.8,54.2 L 50.8,54.2 Z">
+        android:pathData="M 75.5,36.5 L 67.5,36.5 L 40.5,56.5 L 52.5,56.5 L 32.5,71.5 L 40.5,71.5 L 67.5,51.5 L 55.5,51.5 Z"
+        android:fillColor="#4800E5FF" />
+    <!-- Primary cyan-to-emerald bolt body (solid stroke weight even at small launcher sizes) -->
+    <path android:pathData="M 75.5,36.5 L 68.2,36.5 L 43.2,55.8 L 53.6,55.8 L 32.5,71.5 L 39.8,71.5 L 64.8,52.2 L 54.4,52.2 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="66"
-                android:startY="43"
-                android:endX="42"
-                android:endY="66">
+                android:startX="75.5"
+                android:startY="36.5"
+                android:endX="32.5"
+                android:endY="71.5">
                 <item android:offset="0.0" android:color="#FF00F0FF" />
                 <item android:offset="0.5" android:color="#FF2EF5B8" />
-                <item android:offset="1.0" android:color="#FF00C2FF" />
+                <item android:offset="1.0" android:color="#FF00CCFF" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Crisp diagonal velocity slash connecting the full Z silhouette -->
-    <path android:pathData="M 74.5,40.2 L 42.5,67.5 L 34.8,67.5 L 66.8,40.2 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="74"
-                android:startY="40"
-                android:endX="35"
-                android:endY="68">
-                <item android:offset="0.0" android:color="#FF00E5FF" />
-                <item android:offset="0.5" android:color="#FF5AF7C8" />
-                <item android:offset="1.0" android:color="#FF00B8FF" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Specular core streak along the electric diagonal -->
+    <!-- Crisp white-hot core highlight inside the lightning bolt -->
     <path
-        android:pathData="M 70.5,41.6 L 38.8,66.2"
-        android:strokeColor="#CCFFFFFF"
-        android:strokeWidth="1.25"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:pathData="M 72.0,38.4 L 69.2,38.4 L 47.4,54.6 L 54.8,54.6 L 36.0,69.6 L 38.8,69.6 L 60.6,53.4 L 53.2,53.4 Z"
+        android:fillColor="#DDF2FFFF" />
 
-    <!-- 5. Subtle lower telemetry accent arc -->
+    <!-- 5. Subtle lower telemetry emerald accent arc -->
     <path
-        android:pathData="M 41,77.5 Q 54,80.2 67,77.5"
-        android:strokeColor="#AA2EF5B8"
-        android:strokeWidth="1.4"
+        android:pathData="M 41,78.5 Q 54,81.8 67,78.5"
+        android:strokeColor="#CC2EF5B8"
+        android:strokeWidth="1.9"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
 </vector>

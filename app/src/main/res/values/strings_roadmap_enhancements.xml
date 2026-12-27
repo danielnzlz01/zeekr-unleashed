@@ -31,7 +31,7 @@
     <string name="backup_pill_not_set">Not set</string>
     <string name="backup_saved_ok_fmt">Backed up %1$s (%2$d KB)</string>
     <string name="backup_failed_fmt">Backup failed: %1$s</string>
-    <string name="backup_restore_ok_fmt">Restored %1$d sections — restart OpenZeekr to apply all settings</string>
+    <string name="backup_restore_ok_fmt">Restored %1$d sections — restart ZeekrUnleashed to apply all settings</string>
     <string name="backup_restore_failed_fmt">Restore failed: %1$s</string>
 
     <!-- Phase D: Android Auto MITM Pro Tweaks & Waze EV HUD -->
@@ -63,8 +63,8 @@
 
     <!-- Phase E: Windshield AR-HUD ("Dream Setup") -->
     <string name="whud_header">Windshield AR-HUD (Waze Map)</string>
-    <string name="whud_header_sub">Streams clean Waze Always-Dark live map over 5 GHz AA Wi-Fi to Zeekr Shortcut on Display 3.</string>
-    <string name="whud_header_sub_bt_mirror">Controls Zeekr Shortcut\'s Radxa Waze AR-HUD Minimap &amp; HUD Screen Mirror live via Bluetooth (with automatic ntfy fallback).</string>
+    <string name="whud_header_sub">Streams clean Waze Always-Dark live map over 5 GHz AA Wi-Fi to ZeekrUnleashed Car on Display 3.</string>
+    <string name="whud_header_sub_bt_mirror">Controls ZeekrUnleashed Car\'s Radxa Waze AR-HUD Minimap &amp; HUD Screen Mirror live via Bluetooth (with automatic ntfy fallback).</string>
     <string name="whud_status_off">Off</string>
     <string name="whud_status_bt_mirror">BT HUD</string>
     <string name="whud_status_no_token">Pair ntfy</string>
@@ -80,7 +80,7 @@
     <string name="whud_reset_canvas_btn">Full-screen capture</string>
     <string name="whud_enable_title">Project Waze to Windshield HUD</string>
     <string name="whud_enable_sub">Projects Waze map onto Display 3 with dark background turned invisible on glass. Changes apply live.</string>
-    <string name="whud_no_token_hint">Set your Sentry ntfy topic in Security first — OpenZeekr uses its SHA-256 hash to authenticate with Zeekr Shortcut.</string>
+    <string name="whud_no_token_hint">Set your Sentry ntfy topic in Security first — ZeekrUnleashed uses its SHA-256 hash to authenticate with ZeekrUnleashed Car.</string>
     <string name="whud_crop_label">Waze map crop preset</string>
     <string name="whud_crop_split_left">Split · Left rail</string>
     <string name="whud_crop_split_bottom">Split · Bottom dock</string>
@@ -145,7 +145,7 @@
     <string name="aa_diag_car_diag_bt_loading">Fetching Car Diagnostics JSON over BT…</string>
     <string name="aa_diag_car_diag_bt_ok_fmt">Car diagnostics JSON received (%1$s · %2$d KB)</string>
     <string name="aa_diag_car_diag_bt_disconnected">Car Bluetooth is not connected — connect to car BT first</string>
-    <string name="aa_diag_car_diag_bt_fail">Could not fetch Car Diagnostics JSON over BT — make sure Zeekr Shortcut is awake in the car</string>
+    <string name="aa_diag_car_diag_bt_fail">Could not fetch Car Diagnostics JSON over BT — make sure ZeekrUnleashed Car is awake in the car</string>
     <string name="aa_diag_car_diag_bt_share_title">Share Car Diagnostics JSON</string>
     <string name="aa_diag_copy_btn">Copy</string>
     <string name="aa_diag_share_btn">Share</string>
@@ -170,9 +170,9 @@
     <string name="valet_speed_alert_title">Valet speed limit exceeded</string>
     <string name="valet_speed_alert_body">%1$s reached %2$d km/h via Zeekr Cloud (Valet limit: %3$d km/h).</string>
     <string name="telemetry_pill_cloud_driving_car_offline">Cloud Live · Car App Offline</string>
-    <string name="telemetry_src_car_app_offline_driving">Car app offline while driving (Zeekr Shortcut did not start)</string>
-    <string name="telemetry_refresh_cloud_driving_car_offline">Cloud refreshed · Car is driving, but Zeekr Shortcut did not reply (app offline on head unit)</string>
-    <string name="sentry_ntfy_snap_timeout_car_driving_offline">Car is driving via Zeekr Cloud, but Zeekr Shortcut did not reply (head-unit app not started).</string>
+    <string name="telemetry_src_car_app_offline_driving">Car app offline while driving (ZeekrUnleashed Car did not start)</string>
+    <string name="telemetry_refresh_cloud_driving_car_offline">Cloud refreshed · Car is driving, but ZeekrUnleashed Car did not reply (app offline on head unit)</string>
+    <string name="sentry_ntfy_snap_timeout_car_driving_offline">Car is driving via Zeekr Cloud, but ZeekrUnleashed Car did not reply (head-unit app not started).</string>
     <string name="deter_warn_cloud_fallback_ok">Warning sent via Zeekr Cloud (Flash &amp; Horn)</string>
     <string name="car_qa_tag_cloud_fallback">Cloud fallback</string>
     <string name="car_qa_tag_car_app_only">Car app</string>

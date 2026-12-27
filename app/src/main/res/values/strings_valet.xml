@@ -42,7 +42,7 @@
     <string name="valet_notif_ask_title">Valet left it unlocked: Lock &amp; arm?</string>
     <string name="valet_notif_ask_body">Settled for %1$d min with all doors closed. Auto-locking in 2 min unless dismissed.</string>
     <string name="valet_notif_autolocked_title">Valet car locked &amp; secured</string>
-    <string name="valet_notif_autolocked_body">OpenZeekr locked %1$s and armed Sentry after %2$d min settled.</string>
+    <string name="valet_notif_autolocked_body">ZeekrUnleashed locked %1$s and armed Sentry after %2$d min settled.</string>
     <string name="valet_notif_open_part_title">Cannot lock valet car (%1$s open)</string>
     <string name="valet_notif_open_part_body">%1$s is open — re-checking every 5 min.</string>
     <string name="valet_notif_lock_failed_title">Valet lock not confirmed</string>

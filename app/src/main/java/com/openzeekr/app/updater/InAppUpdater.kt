@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit
 object InAppUpdater {
     private const val TAG = "in_app_updater"
     private const val REPO = "danielnzlz01/zeekr-unleashed"
+    private const val LEGACY_REPO = "danielnzlz01/openzeekr"
     private const val CACHE_DIR = "updates"
 
     data class ApkAsset(
@@ -262,48 +263,58 @@ object InAppUpdater {
      * 1-tap Dev Bridge updater). Returns null if no dev build has been published yet.
      */
     suspend fun fetchDevLatestRelease(): ReleaseInfo? = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val url = "https://api.github.com/repos/$REPO/releases/tags/dev-latest"
-        val req = Request.Builder()
-            .url(url)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "OpenZeekr-InAppUpdater")
-            .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val body = resp.body?.string().orEmpty()
-                val obj = json.parseToJsonElement(body).jsonObject
-                if (obj["draft"]?.jsonPrimitive?.contentOrNull == "true") return@use null
-                val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "dev-latest"
-                val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: tag
-                val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull
-                    ?: "https://github.com/$REPO/releases/tag/$tag"
-                val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                ReleaseInfo(version = name, tag = tag, url = htmlUrl, notes = notes)
-            }
-        }.getOrNull()
+        for (repo in listOf(REPO, LEGACY_REPO)) {
+            val url = "https://api.github.com/repos/$repo/releases/tags/dev-latest"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ZeekrUnleashed-InAppUpdater")
+                .build()
+            val found = runCatching {
+                client.newCall(req).execute().use { resp ->
+                    if (resp.code == 404) return@use null
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string().orEmpty()
+                    val obj = json.parseToJsonElement(body).jsonObject
+                    if (obj["draft"]?.jsonPrimitive?.contentOrNull == "true") return@use null
+                    val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "dev-latest"
+                    val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: tag
+                    val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull
+                        ?: "https://github.com/$repo/releases/tag/$tag"
+                    val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    ReleaseInfo(version = name, tag = tag, url = htmlUrl, notes = notes)
+                }
+            }.getOrNull()
+            if (found != null) return@withContext found
+        }
+        null
     }
 
     private fun fetchApkAsset(rel: ReleaseInfo): ApkAsset? {
-        val url = if (rel.tag.isNotBlank()) {
-            "https://api.github.com/repos/$REPO/releases/tags/${Uri.encode(rel.tag)}"
-        } else {
-            "https://api.github.com/repos/$REPO/releases/latest"
+        for (repo in listOf(REPO, LEGACY_REPO)) {
+            val url = if (rel.tag.isNotBlank()) {
+                "https://api.github.com/repos/$repo/releases/tags/${Uri.encode(rel.tag)}"
+            } else {
+                "https://api.github.com/repos/$repo/releases/latest"
+            }
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ZeekrUnleashed-InAppUpdater")
+                .build()
+            val call = client.newCall(req)
+            activeCall = call
+            val asset = call.execute().use { resp ->
+                if (resp.code == 404) return@use null
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string() ?: return@use null
+                val obj = json.parseToJsonElement(body).jsonObject
+                val assets = obj["assets"]?.jsonArray ?: return@use null
+                selectApkAsset(assets)
+            }
+            if (asset != null) return asset
         }
-        val req = Request.Builder()
-            .url(url)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "openzeekr-app")
-            .build()
-        val call = client.newCall(req)
-        activeCall = call
-        return call.execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
-            val body = resp.body?.string() ?: return@use null
-            val obj = json.parseToJsonElement(body).jsonObject
-            val assets = obj["assets"]?.jsonArray ?: return@use null
-            selectApkAsset(assets)
-        }
+        return null
     }
 
     private suspend fun downloadFile(rel: ReleaseInfo, asset: ApkAsset, dest: File) {

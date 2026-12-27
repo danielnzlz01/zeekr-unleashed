@@ -51,7 +51,7 @@
     <string name="nav_support">Support ❤️</string>
     <string name="nav_maybe_later">Maybe later</string>
     <string name="nav_update_available_title">Update available</string>
-    <string name="nav_update_available_body">OpenZeekr %1$s is available. You have %2$s.</string>
+    <string name="nav_update_available_body">ZeekrUnleashed %1$s is available. You have %2$s.</string>
     <string name="nav_download">Download</string>
     <string name="nav_later">Later</string>
 
@@ -180,7 +180,7 @@
     <string name="settings_update_found">Update %1$s is available - see the About section.</string>
     <string name="settings_update_latest">You are on the latest version.</string>
     <string name="settings_check_updates_btn">Check for updates</string>
-    <string name="settings_about_blurb">OpenZeekr is an independent clean-room research app for your own Zeekr. Not affiliated with Zeekr, Geely or ECARX. MIT licensed.</string>
+    <string name="settings_about_blurb">ZeekrUnleashed is a power-user fork of OpenZeekr (borconi/openzeekr) for your own Zeekr. Not affiliated with Zeekr, Geely or ECARX. MIT licensed.</string>
     <string name="settings_credits">Thanks to the community that mapped the cloud first: Wysie, Fryyyyy, mescon.</string>
     <string name="settings_couldnt_open_link">Couldn\'t open the link</string>
     <string name="settings_donate">"  Donate: revolut.me/emilimpd"</string>
@@ -399,7 +399,7 @@
     <string name="onb_step_num_2">2</string>
     <string name="onb_step_num_3">3</string>
     <string name="onb_welcome_title">Welcome</string>
-    <string name="onb_welcome_body">This sets up OpenZeekr for your own Zeekr vehicle in three quick steps:</string>
+    <string name="onb_welcome_body">This sets up ZeekrUnleashed for your own Zeekr vehicle in three quick steps:</string>
     <string name="onb_bullet_login_title">Log in</string>
     <string name="onb_bullet_login_body">Sign in with your Zeekr account to reach the cloud and your vehicle.</string>
     <string name="onb_bullet_key_title">Digital key (optional)</string>
@@ -515,7 +515,7 @@
     <string name="setup_carside_approach_sub">Car unlocks as you walk up</string>
     <string name="setup_carside_walkaway_title">Walk-away auto-lock (car-side)</string>
     <string name="setup_carside_walkaway_sub">Car locks itself as you leave</string>
-    <string name="setup_carside_zone_warning" tools:ignore="MissingTranslation">Once armed, the car runs this on its own and does not know where it is - OpenZeekr\'s exclusion zones cannot hold it back, so it can trigger even at home. Whether the car honours it depends on your market and firmware.</string>
+    <string name="setup_carside_zone_warning" tools:ignore="MissingTranslation">Once armed, the car runs this on its own and does not know where it is - ZeekrUnleashed\'s exclusion zones cannot hold it back, so it can trigger even at home. Whether the car honours it depends on your market and firmware.</string>
 
     <!-- ===== CarShareScreen (carshare_) ===== -->
     <string name="carshare_cd_back">Back</string>
@@ -550,8 +550,8 @@
 
     <!-- ===== LogShare (logshare_) ===== -->
     <string name="logshare_failed_nothing">Share failed - nothing shared.</string>
-    <string name="logshare_email_subject">OpenZeekr encrypted log %1$s</string>
-    <string name="logshare_email_body">OpenZeekr encrypted debug log attached (readable only by the developers).</string>
+    <string name="logshare_email_subject">ZeekrUnleashed encrypted log %1$s</string>
+    <string name="logshare_email_body">ZeekrUnleashed encrypted debug log attached (readable only by the developers).</string>
     <string name="logshare_chooser_title">Send encrypted log</string>
     <string name="logshare_ready">Encrypted log ready to send - pick your email app.</string>
     <string name="logshare_failed_reason">Share failed: %1$s</string>
@@ -600,7 +600,7 @@
     <string name="sentry_level_unknown">"?"</string>
     <string name="sentry_download_clip">"  Download clip"</string>
     <string name="sentry_upload_download">"  Upload + download"</string>
-    <string name="sentry_clip_description">OpenZeekr sentry clip</string>
+    <string name="sentry_clip_description">ZeekrUnleashed sentry clip</string>
     <string name="sentry_no_events">No sentry events in range</string>
     <string name="sentry_load_to_begin">Load sentry events to begin</string>
     <string name="sentry_footage_note">Cloud footage via sentinel-monitoring-service. Live view needs the RTC provider SDK (not identified yet).</string>
@@ -820,7 +820,7 @@
     <string name="sec_enter_pin">Enter PIN</string>
     <string name="sec_glovebox_label">Glovebox</string>
     <string name="sec_visitor_label">Visitor mode</string>
-    <string name="sec_send_to_car_note">Send-to-car isn\'t a button - OpenZeekr registers as a share target, so a pin dropped in Maps goes straight to the car\'s nav.</string>
+    <string name="sec_send_to_car_note">Send-to-car isn\'t a button - ZeekrUnleashed registers as a share target, so a pin dropped in Maps goes straight to the car\'s nav.</string>
     <string name="sec_getting_location">Getting your location…</string>
     <string name="sec_no_location_fix">Couldn\'t get a location fix - check location permission and that location is on.</string>
     <string name="sec_location_perm_needed">Location permission is needed to add an exclusion zone.</string>
@@ -835,7 +835,7 @@
     <string name="sec_add_on_map">"  Add on map"</string>
     <string name="sec_saved_zone">Saved \"%1$s\".</string>
     <string name="sec_exclusion_zones_prox">Exclusion zones (no auto-lock/unlock here)</string>
-    <string name="sec_exclusion_zones_prox_note" tools:ignore="MissingTranslation">These only govern OpenZeekr\'s own approach-unlock and walk-away-lock. They do not affect any car-side passive entry you turned on - the car runs that itself, everywhere.</string>
+    <string name="sec_exclusion_zones_prox_note" tools:ignore="MissingTranslation">These only govern ZeekrUnleashed\'s own approach-unlock and walk-away-lock. They do not affect any car-side passive entry you turned on - the car runs that itself, everywhere.</string>
     <string name="sec_no_zones_prox">None yet. Add your home so the car isn\'t auto-locked or unlocked (and doesn\'t keep chirping) while parked there.</string>
     <string name="sec_add_exclusion_zone">Add exclusion zone</string>
     <string name="sec_close">Close</string>
@@ -863,7 +863,7 @@
     <string name="setup_car_reply">Car reply: %1$s</string>
 
     <!-- ===== Home-screen quick-action widget (widget_) ===== -->
-    <string name="widget_description" tools:ignore="MissingTranslation">OpenZeekr quick actions - lock, unlock, trunk, charge port and Sentry.</string>
+    <string name="widget_description" tools:ignore="MissingTranslation">ZeekrUnleashed quick actions - lock, unlock, trunk, charge port and Sentry.</string>
     <string name="widget_open_trunk" tools:ignore="MissingTranslation">Open trunk</string>
     <string name="widget_charge_port" tools:ignore="MissingTranslation">Charge port</string>
     <string name="widget_status_sign_in" tools:ignore="MissingTranslation">Open app to sign in</string>
@@ -882,7 +882,7 @@
     <string name="aa_heading">Android Auto Enhancement</string>
     <string name="aa_enable_feature">Enable Android Auto Enhancement</string>
     <string name="aa_enable_feature_desc">Turn on EV routing and Waze police alerts in the car. Off by default.</string>
-    <string name="aa_cert_error_desc">OpenZeekr could not read the certificate it needs from Android Auto. Make sure Android Auto is installed and up to date, then re-extract.</string>
+    <string name="aa_cert_error_desc">ZeekrUnleashed could not read the certificate it needs from Android Auto. Make sure Android Auto is installed and up to date, then re-extract.</string>
     <string name="aa_what_header">What it does</string>
     <string name="aa_what_ev_routing">Adds EV routing to Google Maps.</string>
     <string name="aa_what_police_alerts">Shows police alerts from Waze on the dashboard, replacing the secondary map.</string>
@@ -891,7 +891,7 @@
     <string name="aa_setup_devmode_help">How to enable developer settings (Google guide)</string>
     <string name="aa_setup_step2">In Android Auto\'s developer settings, turn off Wireless Android Auto.</string>
     <string name="aa_setup_step3">From the Android Auto settings three-dot menu, select and start the Head unit server - it must stay running.</string>
-    <string name="aa_setup_step4">On the first connection, keep your phone awake and unlocked - Android shows a system dialog asking you to let OpenZeekr join the car\'s Wi-Fi, and you must approve it (it cannot be approved while the screen is locked).</string>
+    <string name="aa_setup_step4">On the first connection, keep your phone awake and unlocked - Android shows a system dialog asking you to let ZeekrUnleashed join the car\'s Wi-Fi, and you must approve it (it cannot be approved while the screen is locked).</string>
     <string name="aa_subtitle">Wireless Android Auto manipulator: bootstraps the car over Bluetooth, bridges the projection, injects an EV energy model, and can draw Waze police on the instrument cluster.</string>
     <string name="aa_android_version_notice">This device runs Android %1$s. Wireless Android Auto bridging needs Android 13 or newer; the settings below still save, but the service can\'t start here.</string>
     <string name="aa_status_header">Status</string>
@@ -961,7 +961,7 @@
     <string name="journey_duration_m">%1$dm</string>
     <string name="sched_join_dot" translatable="false">"  ·  "</string>
     <string name="settings_clip_ccc">CCC pairing</string>
-    <string name="settings_clip_config">OpenZeekr config</string>
+    <string name="settings_clip_config">ZeekrUnleashed config</string>
 
     <!-- ===== Collapsible UI Polish & Live Sunshade Telemetry ===== -->
     <string name="sunshade_manual_drawer_title" tools:ignore="MissingTranslation">Manual sunshade control</string>
@@ -980,7 +980,7 @@
     <string name="car_logs_month_eff_short" tools:ignore="MissingTranslation">Avg eff.</string>
 
     <!-- ===== Personalized EV Range & Trip Energy Predictor ===== -->
-    <string name="estimate_trip_share_label" tools:ignore="MissingTranslation">Estimate battery (OpenZeekr)</string>
+    <string name="estimate_trip_share_label" tools:ignore="MissingTranslation">Estimate battery (ZeekrUnleashed)</string>
     <string name="range_pred_title" tools:ignore="MissingTranslation">Smart Range &amp; Trip Estimator</string>
     <string name="range_pred_sub" tools:ignore="MissingTranslation">On-device personal EV model · adjusts for speed, elevation, traffic, HVAC &amp; drive mode</string>
     <string name="range_pred_pill_prior" tools:ignore="MissingTranslation">7X Prior</string>

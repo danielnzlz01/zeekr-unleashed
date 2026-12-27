@@ -399,7 +399,7 @@ object SentryGalleryExporter {
         return true
     }
 
-    /** Saves a downloaded car USB MP4 video into `Movies/OpenZeekr` and returns its playable content [android.net.Uri]. */
+    /** Saves a downloaded car USB MP4 video into `Movies/ZeekrUnleashed` and returns its playable content [android.net.Uri]. */
     @Synchronized
     fun exportVideo(context: Context, sourceFile: File, rawName: String, timeSec: Long): android.net.Uri? {
         val appCtx = context.applicationContext
@@ -414,7 +414,7 @@ object SentryGalleryExporter {
                 val values = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/OpenZeekr")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ZeekrUnleashed")
                     if (timeSec > 0L) {
                         put(MediaStore.Video.Media.DATE_TAKEN, timeSec * 1000L)
                     }
@@ -437,7 +437,7 @@ object SentryGalleryExporter {
                 }
             } else {
                 @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "OpenZeekr")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "ZeekrUnleashed")
                 if (!dir.exists() && !dir.mkdirs()) return@runCatching null
                 val dest = File(dir, displayName)
                 sourceFile.copyTo(dest, overwrite = true)
@@ -445,7 +445,7 @@ object SentryGalleryExporter {
                 android.net.Uri.fromFile(dest)
             }
         }.onFailure { err ->
-            Logx.w("sentryntfy", "Movies/OpenZeekr export failed for $displayName: ${err.message}")
+            Logx.w("sentryntfy", "Movies/ZeekrUnleashed export failed for $displayName: ${err.message}")
         }.getOrNull()
     }
 }

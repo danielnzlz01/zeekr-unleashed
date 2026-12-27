@@ -102,7 +102,7 @@ fun DevBridgeSection(
                 enabled = busyAction == null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (busyAction == "dev_update") "Checking Dev Build..." else "Install Latest Dev Build (OpenZeekr)")
+                Text(if (busyAction == "dev_update") "Checking Dev Build..." else "Install Latest Dev Build (ZeekrUnleashed)")
             }
 
             // Optional full car diagnostics JSON via BT checkbox (default ON)

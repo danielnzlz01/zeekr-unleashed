@@ -31,7 +31,7 @@
     <string name="backup_pill_not_set">Sin configurar</string>
     <string name="backup_saved_ok_fmt">Respaldado %1$s (%2$d KB)</string>
     <string name="backup_failed_fmt">Error al respaldar: %1$s</string>
-    <string name="backup_restore_ok_fmt">Restauradas %1$d secciones — reinicia OpenZeekr para aplicar todo</string>
+    <string name="backup_restore_ok_fmt">Restauradas %1$d secciones — reinicia ZeekrUnleashed para aplicar todo</string>
     <string name="backup_restore_failed_fmt">Error al restaurar: %1$s</string>
 
     <!-- Phase D: Android Auto MITM Pro Tweaks & Waze EV HUD -->
@@ -63,7 +63,7 @@
 
     <!-- Phase E: Windshield AR-HUD ("Dream Setup") -->
     <string name="whud_header">AR-HUD Parabrisas (Mapa Waze)</string>
-    <string name="whud_header_sub">Proyecta el mapa oscuro limpio de Waze por Wi-Fi AA 5 GHz a Zeekr Shortcut en Display 3.</string>
+    <string name="whud_header_sub">Proyecta el mapa oscuro limpio de Waze por Wi-Fi AA 5 GHz a ZeekrUnleashed Car en Display 3.</string>
     <string name="whud_header_sub_bt_mirror">Ajusta el minimapa Waze AR-HUD de Radxa y el espejo HUD en vivo por Bluetooth (con respaldo automático por ntfy).</string>
     <string name="whud_status_off">Apagado</string>
     <string name="whud_status_bt_mirror">HUD BT</string>
@@ -80,7 +80,7 @@
     <string name="whud_reset_canvas_btn">Captura completa</string>
     <string name="whud_enable_title">Proyectar Waze en el HUD del parabrisas</string>
     <string name="whud_enable_sub">Proyecta el mapa de Waze en Display 3 con fondo oscuro transparente en el vidrio. Cambios en vivo.</string>
-    <string name="whud_no_token_hint">Configura primero tu tema ntfy de Centinela en Seguridad — OpenZeekr usa su hash SHA-256 para autenticar con Zeekr Shortcut.</string>
+    <string name="whud_no_token_hint">Configura primero tu tema ntfy de Centinela en Seguridad — ZeekrUnleashed usa su hash SHA-256 para autenticar con ZeekrUnleashed Car.</string>
     <string name="whud_crop_label">Recorte del mapa de Waze</string>
     <string name="whud_crop_split_left">Dividido · Barra izq.</string>
     <string name="whud_crop_split_bottom">Dividido · Barra inf.</string>
@@ -145,7 +145,7 @@
     <string name="aa_diag_car_diag_bt_loading">Descargando JSON de diagnóstico por BT…</string>
     <string name="aa_diag_car_diag_bt_ok_fmt">JSON de diagnóstico recibido (%1$s · %2$d KB)</string>
     <string name="aa_diag_car_diag_bt_disconnected">Bluetooth del auto no conectado — conéctate primero por BT</string>
-    <string name="aa_diag_car_diag_bt_fail">No se pudo descargar el JSON por BT — verifica que Zeekr Shortcut esté activo en el auto</string>
+    <string name="aa_diag_car_diag_bt_fail">No se pudo descargar el JSON por BT — verifica que ZeekrUnleashed Car esté activo en el auto</string>
     <string name="aa_diag_car_diag_bt_share_title">Compartir JSON de diagnóstico del auto</string>
     <string name="aa_diag_copy_btn">Copiar</string>
     <string name="aa_diag_share_btn">Compartir</string>
@@ -170,9 +170,9 @@
     <string name="valet_speed_alert_title">Límite de velocidad Valet superado</string>
     <string name="valet_speed_alert_body">%1$s alcanzó %2$d km/h por Zeekr Cloud (límite Valet: %3$d km/h).</string>
     <string name="telemetry_pill_cloud_driving_car_offline">Nube en vivo · App del auto sin conexión</string>
-    <string name="telemetry_src_car_app_offline_driving">App del auto sin conexión al conducir (Zeekr Shortcut no inició)</string>
-    <string name="telemetry_refresh_cloud_driving_car_offline">Nube actualizada · El auto va en marcha, pero Zeekr Shortcut no respondió (app sin iniciar en la pantalla)</string>
-    <string name="sentry_ntfy_snap_timeout_car_driving_offline">El auto va en marcha según Zeekr Cloud, pero Zeekr Shortcut no respondió (app del auto sin iniciar).</string>
+    <string name="telemetry_src_car_app_offline_driving">App del auto sin conexión al conducir (ZeekrUnleashed Car no inició)</string>
+    <string name="telemetry_refresh_cloud_driving_car_offline">Nube actualizada · El auto va en marcha, pero ZeekrUnleashed Car no respondió (app sin iniciar en la pantalla)</string>
+    <string name="sentry_ntfy_snap_timeout_car_driving_offline">El auto va en marcha según Zeekr Cloud, pero ZeekrUnleashed Car no respondió (app del auto sin iniciar).</string>
     <string name="deter_warn_cloud_fallback_ok">Aviso enviado por Zeekr Cloud (Luces y Claxon)</string>
     <string name="car_qa_tag_cloud_fallback">Respaldo Nube</string>
     <string name="car_qa_tag_car_app_only">App auto</string>

@@ -95,7 +95,7 @@ object HeadlessJarvisRunner {
         val topic = ntfy.topic
         val cfg = VoiceAssistantStore.get(appCtx).current()
         if (cfg.geminiApiKey.isBlank()) {
-            CarBtBridgeClient.sendVoiceState(appCtx, topic, "error", "Set Gemini API key in OpenZeekr")
+            CarBtBridgeClient.sendVoiceState(appCtx, topic, "error", "Set Gemini API key in ZeekrUnleashed")
             return
         }
         val deps = (appCtx as? App)?.deps ?: return

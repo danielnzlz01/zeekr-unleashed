@@ -47,7 +47,7 @@
     <string name="auto_sunshade_reason_manual">manual</string>
     <string name="auto_sunshade_status_opened">Opened (%1$s · %2$s)</string>
     <string name="auto_sunshade_status_closed">Closed (%1$s · %2$s)</string>
-    <string name="auto_sunshade_status_queued_car">Queued via Zeekr Shortcut (%1$s · %2$s)</string>
+    <string name="auto_sunshade_status_queued_car">Queued via ZeekrUnleashed Car (%1$s · %2$s)</string>
     <string name="auto_sunshade_via_shortcut">%1$s · in-car</string>
     <string name="auto_sunshade_status_skipped_zone">Skipped inside %1$s</string>
     <string name="auto_sunshade_status_skipped_soc">Skipped (low battery %1$d%%)</string>
@@ -59,9 +59,9 @@
     <string name="auto_sunshade_notif_running_body">Checking local sun angle &amp; sky conditions.</string>
     <string name="auto_sunshade_notif_opened_title">Sunshade opened</string>
     <string name="auto_sunshade_notif_closed_title">Sunshade closed</string>
-    <string name="auto_sunshade_in_car_title">Managed in-car by Zeekr Shortcut</string>
-    <string name="auto_sunshade_in_car_sub">Zeekr Shortcut opens offline on phone BT after sunset and closes while driving or parked in Sentry; OpenZeekr checks ntfy first and falls back to Zeekr Cloud if the car is asleep</string>
-    <string name="auto_sunshade_status_handled_in_car">Handled offline in-car by Zeekr Shortcut (%1$s)</string>
+    <string name="auto_sunshade_in_car_title">Managed in-car by ZeekrUnleashed Car</string>
+    <string name="auto_sunshade_in_car_sub">ZeekrUnleashed Car opens offline on phone BT after sunset and closes while driving or parked in Sentry; ZeekrUnleashed checks ntfy first and falls back to Zeekr Cloud if the car is asleep</string>
+    <string name="auto_sunshade_status_handled_in_car">Handled offline in-car by ZeekrUnleashed Car (%1$s)</string>
     <string name="auto_sunshade_status_skipped_sunrise_no_night_trip">Morning close skipped at %1$s (no night trip opened the shade)</string>
     <string name="auto_sunshade_manual_trying_car">%1$s · trying car directly…</string>
     <string name="auto_sunshade_manual_car_ok">%1$s ✓ (in-car)</string>

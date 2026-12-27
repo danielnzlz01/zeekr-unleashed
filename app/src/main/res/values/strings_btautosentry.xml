@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="bt_sentry_title">Auto-Sentry on Bluetooth disconnect (No DK)</string>
-    <string name="bt_sentry_sub">Waits for your car to lock after Bluetooth disconnects, then arms Sentry via Zeekr Cloud (plus 100% offline underground arming when synced with Zeekr Shortcut). Skipped inside exclusion zones.</string>
+    <string name="bt_sentry_sub">Waits for your car to lock after Bluetooth disconnects, then arms Sentry via Zeekr Cloud (plus 100% offline underground arming when synced with ZeekrUnleashed Car). Skipped inside exclusion zones.</string>
     <string name="bt_sentry_device_label">Car Bluetooth device</string>
     <string name="bt_sentry_device_auto">Auto: any paired ZEEKR* device</string>
     <string name="bt_sentry_device_auto_matched">Auto: %1$s (%2$s)</string>
@@ -16,7 +16,7 @@
     <string name="bt_sentry_delay_sub">Wait after Bluetooth disconnects before polling (cancels if reconnected)</string>
     <string name="bt_sentry_timeout_label">Lock-wait window: %1$d min (up to %2$d checks)</string>
     <string name="bt_sentry_timeout_sub">Dynamic cadence: 15s (0–2m) · 30s (2–5m) · 1m (5–10m) · 2m (10–20m)</string>
-    <string name="bt_sentry_zones_note">Uses your Trusted Areas above (checks car GPS first, then phone GPS). Syncing to the car via Automations → Sync now also enables 100% offline underground Auto-Sentry inside Zeekr Shortcut.</string>
+    <string name="bt_sentry_zones_note">Uses your Trusted Areas above (checks car GPS first, then phone GPS). Syncing to the car via Automations → Sync now also enables 100% offline underground Auto-Sentry inside ZeekrUnleashed Car.</string>
     <string name="bt_sentry_no_zones_hint">Tip: add Home under Exclusion zones above so Sentry isn\'t armed in your driveway or garage.</string>
     <string name="bt_sentry_notif_armed_title">Auto-Sentry armed</string>
     <string name="bt_sentry_notif_armed_body">Sentry mode enabled after disconnecting from %1$s.</string>

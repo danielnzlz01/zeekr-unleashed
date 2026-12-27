@@ -123,7 +123,7 @@ class ValetParkGateTest {
 
         // 6. Owner returns -> exact return summary!
         val summary = ValetModeStore.formatReturnSummary(session, finalOdometerKm = 101.4)
-        assertEquals("Valet: 2 moves · 1.4 km · locked by OpenZeekr once · 0 Sentry alarms", summary)
+        assertEquals("Valet: 2 moves · 1.4 km · locked by ZeekrUnleashed once · 0 Sentry alarms", summary)
     }
 
     @Test fun valetAutoModeLocksImmediatelyOnceSettledAndOpenPartNotifiesEveryFiveMinutes() {

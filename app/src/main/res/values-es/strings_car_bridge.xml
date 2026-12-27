@@ -7,7 +7,7 @@
     <string name="trackers_subtitle">Consumo estacionado, viajes e historial de carga</string>
 
     <!-- ===== Sincronización confirmada con el coche ===== -->
-    <string name="car_bridge_sync_title">Sincronización (Zeekr Shortcut)</string>
+    <string name="car_bridge_sync_title">Sincronización (ZeekrUnleashed Car)</string>
     <string name="car_bridge_sync_sub">Enlace Bluetooth directo en el coche · respaldo remoto por ntfy</string>
     <string name="car_bridge_sync_not_configured">Configura las alertas de cámara Centinela (ntfy) en Seguridad para activar la sincronización y telemetría en vivo.</string>
     <string name="car_bridge_sync_pill_synced">✓ Sincronizado</string>
@@ -25,7 +25,7 @@
 
     <!-- ===== Listo para conducir ===== -->
     <string name="rtd_title">Listo para conducir</string>
-    <string name="rtd_sub">Aplica tu configuración preferida automáticamente en Zeekr Shortcut</string>
+    <string name="rtd_sub">Aplica tu configuración preferida automáticamente en ZeekrUnleashed Car</string>
     <string name="rtd_comfort_title">Modo de manejo por defecto: Comfort</string>
     <string name="rtd_comfort_sub">Cambia a Comfort automáticamente una vez por viaje al conectar tu teléfono</string>
     <string name="rtd_climate_handoff_title">Mantener Clima Inteligente al subir</string>
@@ -133,7 +133,7 @@
 
     <!-- ===== Guardia Valet offline en el coche (Zeekr Shortcut) ===== -->
     <string name="valet_car_guard_header">Guardia Valet local (funciona en sótano)</string>
-    <string name="valet_car_guard_sub">Sincronizado a Zeekr Shortcut para limitar velocidad, avisar en cabina y cerrarse solo aunque no haya señal LTE.</string>
+    <string name="valet_car_guard_sub">Sincronizado a ZeekrUnleashed Car para limitar velocidad, avisar en cabina y cerrarse solo aunque no haya señal LTE.</string>
     <string name="valet_max_speed_label">Límite de velocidad y aviso en cabina</string>
     <string name="valet_speed_chip">%1$d km/h</string>
     <string name="valet_idle_lock_label">Auto-cierre, bloqueo y Centinela tras inactividad</string>
@@ -351,7 +351,7 @@
     <string name="usb_browser_save_failed_toast">No se pudo guardar la foto en Galería</string>
     <string name="usb_browser_video_trimming">Recortando clip en el coche…</string>
     <string name="usb_browser_video_downloading">Descargando por BT…</string>
-    <string name="usb_browser_video_saved_toast">Video guardado en Movies/OpenZeekr</string>
+    <string name="usb_browser_video_saved_toast">Video guardado en Movies/ZeekrUnleashed</string>
     <string name="usb_browser_video_failed_toast">No se pudo descargar el video por Bluetooth</string>
     <string name="usb_browser_video_cancelled">Descarga cancelada</string>
     <string name="usb_browser_download_clip_fmt">Descargar clip %1$ds</string>

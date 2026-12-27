@@ -905,8 +905,8 @@ class ValetModeStore private constructor(private val prefs: SharedPreferences) {
             val kmPart = String.format(Locale.US, "%.1f km", kmDelta)
             val lockPart = when (session.lockedByAppCount) {
                 0 -> "locked by valet"
-                1 -> "locked by OpenZeekr once"
-                else -> "locked by OpenZeekr ${session.lockedByAppCount}×"
+                1 -> "locked by ZeekrUnleashed once"
+                else -> "locked by ZeekrUnleashed ${session.lockedByAppCount}×"
             }
             val alarmPart = if (session.sentryAlarmsCount == 1) "1 Sentry alarm" else "${session.sentryAlarmsCount} Sentry alarms"
             return "Valet: $movesWord · $kmPart · $lockPart · $alarmPart"

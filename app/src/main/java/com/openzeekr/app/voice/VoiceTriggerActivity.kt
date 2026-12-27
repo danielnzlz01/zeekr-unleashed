@@ -163,7 +163,7 @@ class VoiceTriggerActivity : ComponentActivity() {
         if (!cfg.hasApiKey) {
             phase = Phase.ERROR
             statusTitle = "Gemini API key not set"
-            detailText = "Open OpenZeekr → Settings → Jarvis Voice Assistant and paste your free Google AI Studio API key."
+            detailText = "Open ZeekrUnleashed → Settings → Jarvis Voice Assistant and paste your free Google AI Studio API key."
             return
         }
 

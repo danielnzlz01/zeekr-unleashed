@@ -162,16 +162,21 @@ object RadxaOtaManager {
                 .connectTimeout(timeoutSec, TimeUnit.SECONDS)
                 .readTimeout(timeoutSec, TimeUnit.SECONDS)
                 .build()
+            val repos = listOf(REPO, "danielnzlz01/zeekr-shortcut-car")
             val endpoints = if (preferDevChannel(context)) {
-                listOf(
-                    "https://api.github.com/repos/$REPO/releases/tags/dev-latest",
-                    "https://api.github.com/repos/$REPO/releases/latest",
-                )
+                repos.flatMap { r ->
+                    listOf(
+                        "https://api.github.com/repos/$r/releases/tags/dev-latest",
+                        "https://api.github.com/repos/$r/releases/latest",
+                    )
+                }
             } else {
-                listOf(
-                    "https://api.github.com/repos/$REPO/releases/latest",
-                    "https://api.github.com/repos/$REPO/releases/tags/dev-latest",
-                )
+                repos.flatMap { r ->
+                    listOf(
+                        "https://api.github.com/repos/$r/releases/latest",
+                        "https://api.github.com/repos/$r/releases/tags/dev-latest",
+                    )
+                }
             }
             var lastError: String = "No Radxa binary asset found on GitHub Releases"
             for (url in endpoints) {

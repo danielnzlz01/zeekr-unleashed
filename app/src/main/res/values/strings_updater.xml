@@ -6,7 +6,7 @@
     <string name="updater_downloading_unknown">Downloading APK… %1$s MB</string>
     <string name="updater_verifying">Verifying APK checksum…</string>
     <string name="updater_permission_title">Allow app installs</string>
-    <string name="updater_permission_body">Enable “Allow from this source” for OpenZeekr so the downloaded update can install directly. Installation resumes automatically when you return.</string>
+    <string name="updater_permission_body">Enable “Allow from this source” for ZeekrUnleashed so the downloaded update can install directly. Installation resumes automatically when you return.</string>
     <string name="updater_open_settings">Open settings</string>
     <string name="updater_ready_title">Ready to install %1$s</string>
     <string name="updater_ready_body">The APK passed SHA-256 verification. Tap Install now if Android’s installer prompt didn’t open automatically.</string>

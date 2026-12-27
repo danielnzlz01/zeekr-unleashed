@@ -91,22 +91,24 @@ fun brandSwitchColors(checkedTrack: Color = Brand.accent): SwitchColors = Switch
     disabledUncheckedTrackColor = Brand.surface2,
 )
 
-/** The app badge with the OpenZeekr mark — used in the top bar. Dark-green card + green mark,
- *  matching the launcher icon. */
+/** The app badge with the ZeekrUnleashed mark — used in the top bar. Deep obsidian card +
+ *  platinum/cyan Z-bolt mark, matching the launcher icon. */
 @Composable
 fun BrandBadge(size: Int = 30) {
+    val shape = RoundedCornerShape((size / 3.2f).dp)
     Box(
         modifier = Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size / 3.2f).dp))
-            .background(Color(0xFF1F2825)), // the mark's dark-green card — matches the launcher icon
+            .clip(shape)
+            .background(Color(0xFF0C1321))
+            .border(0.75.dp, Color(0x3300E5FF), shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_logo),
             contentDescription = null,
             tint = Color.Unspecified,
-            modifier = Modifier.size(size.dp), // ic_logo carries its own padding
+            modifier = Modifier.size(size.dp),
         )
     }
 }
