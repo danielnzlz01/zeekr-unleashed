@@ -231,6 +231,7 @@ object BackupSerializer {
             put("enabled", ntfyCfg.enabled)
             put("serverUrl", ntfyCfg.serverUrl)
             put("topic", ntfyCfg.topic)
+            if (ntfyCfg.e2eKey.isNotBlank()) put("e2eKey", ntfyCfg.e2eKey)
             put("burstCooldownMin", ntfyCfg.burstCooldownMin)
             put("dailyCapMb", ntfyCfg.dailyCapMb)
             put("saveToGallery", ntfyCfg.saveToGallery)
@@ -299,6 +300,7 @@ object BackupSerializer {
                     enabled = (n["enabled"] as? JsonPrimitive)?.booleanOrNull ?: cur.enabled,
                     serverUrl = (n["serverUrl"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.serverUrl,
                     topic = (n["topic"] as? JsonPrimitive)?.contentOrNull ?: cur.topic,
+                    e2eKey = (n["e2eKey"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.e2eKey,
                     burstCooldownMin = (n["burstCooldownMin"] as? JsonPrimitive)?.intOrNull ?: cur.burstCooldownMin,
                     dailyCapMb = (n["dailyCapMb"] as? JsonPrimitive)?.intOrNull ?: cur.dailyCapMb,
                     saveToGallery = (n["saveToGallery"] as? JsonPrimitive)?.booleanOrNull ?: cur.saveToGallery,
@@ -306,7 +308,7 @@ object BackupSerializer {
                 )
             }
             sections++
-            keys += 7
+            keys += 8
         }
 
         decoded.devBridge?.let { d ->

@@ -39,6 +39,61 @@ object SentryNtfyClient {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val octetMediaType = "application/octet-stream".toMediaType()
+
+    @Volatile private var activeCryptoTopic: String = ""
+    @Volatile private var activeCryptoKey: String = ""
+
+    /** Updates the in-memory ZUE2 E2E pairing key used transparently for commands, replies & photos. */
+    fun setActiveCrypto(topic: String, e2eKey: String) {
+        activeCryptoTopic = topic.trim()
+        activeCryptoKey = e2eKey.trim().takeIf { NtfyCrypto.isValidKey(it) }.orEmpty()
+    }
+
+    internal fun activeKeyForTopic(topic: String): String {
+        val k = activeCryptoKey
+        if (k.isEmpty()) return ""
+        val clean = topic.trim()
+        val activeT = activeCryptoTopic
+        if (activeT.isNotEmpty() && clean.isNotEmpty() && clean != activeT) return ""
+        return k
+    }
+
+    /** Wraps an outgoing `<topic>-cmd` JSON payload in ZUE2 AES-256-GCM when paired. */
+    internal fun wrapCommandPayload(topic: String, cmdTopic: String, plainJson: String): String {
+        val k = activeKeyForTopic(topic)
+        if (k.isEmpty()) return plainJson
+        return NtfyCrypto.encryptCommand(k, cmdTopic, plainJson) ?: plainJson
+    }
+
+    /** Wraps outgoing WAV audio bytes in a `ZUE2` binary container when paired. */
+    internal fun wrapCommandMedia(topic: String, cmdTopic: String, plainBytes: ByteArray): Pair<ByteArray, Boolean> {
+        val k = activeKeyForTopic(topic)
+        if (k.isEmpty()) return plainBytes to false
+        val enc = NtfyCrypto.encryptMedia(k, cmdTopic, plainBytes) ?: return plainBytes to false
+        return enc to true
+    }
+
+    /** Transparently decrypts an incoming ZUE2 text/telemetry/caption envelope from `<topic>`. */
+    internal fun unwrapReplyText(topic: String, rawText: String): String {
+        if (!NtfyCrypto.isEncryptedEnvelope(rawText)) return rawText
+        val effectiveTopic = topic.trim().ifEmpty { activeCryptoTopic }
+        val k = activeKeyForTopic(effectiveTopic)
+        if (k.isEmpty() || effectiveTopic.isEmpty()) return rawText
+        return NtfyCrypto.decryptReply(k, effectiveTopic, rawText) ?: rawText
+    }
+
+    /** Transparently decrypts an incoming `ZUE2` encrypted media blob (Sentry JPEG / USB photo). */
+    internal fun unwrapMediaBytes(topic: String, rawBytes: ByteArray): ByteArray {
+        if (!NtfyCrypto.isEncryptedMedia(rawBytes)) return rawBytes
+        val effectiveTopic = topic.trim().ifEmpty { activeCryptoTopic }
+        val k = activeKeyForTopic(effectiveTopic)
+        if (k.isEmpty() || effectiveTopic.isEmpty()) {
+            error("Encrypted photo received before pairing key synced")
+        }
+        return NtfyCrypto.decryptMedia(k, effectiveTopic, rawBytes)
+            ?: error("Could not decrypt photo (pairing key mismatch)")
+    }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -244,7 +299,7 @@ object SentryNtfyClient {
 
         val req = Request.Builder()
             .url(url)
-            .post(payload.toRequestBody(jsonMediaType))
+            .post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("Command HTTP ${resp.code}")
@@ -281,7 +336,7 @@ object SentryNtfyClient {
 
         val req = Request.Builder()
             .url(url)
-            .post(payload.toRequestBody(jsonMediaType))
+            .post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("Command HTTP ${resp.code}")
@@ -344,7 +399,7 @@ object SentryNtfyClient {
         val url = "$base/$cmdTopic".toHttpUrlOrNull() ?: error("Malformed command URL")
         val req = Request.Builder()
             .url(url)
-            .post(payloadJson.toRequestBody(jsonMediaType))
+            .post(wrapCommandPayload(topic, cmdTopic, payloadJson).toRequestBody(jsonMediaType))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("car_cfg HTTP ${resp.code}")
@@ -373,7 +428,7 @@ object SentryNtfyClient {
         )
         val req = Request.Builder()
             .url(url)
-            .post(payload.toRequestBody(jsonMediaType))
+            .post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("hud_cfg HTTP ${resp.code}")
@@ -460,7 +515,7 @@ object SentryNtfyClient {
                         while (true) {
                             val line = reader.readLine() ?: break
                             if (line.isBlank()) continue
-                            val msg = parseNdjson(line).firstOrNull() ?: continue
+                            val msg = parseNdjson(line, topic).firstOrNull() ?: continue
                             if (predicate(msg)) {
                                 matched = msg
                                 // Abort remaining chunked stream immediately so resp.close() does not stall.
@@ -566,7 +621,7 @@ object SentryNtfyClient {
         }.toString()
         val req = Request.Builder()
             .url(url)
-            .post(payload.toRequestBody(jsonMediaType))
+            .post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("status ping HTTP ${resp.code}")
@@ -618,7 +673,7 @@ object SentryNtfyClient {
         val pubOk = runCatching {
             val req = Request.Builder()
                 .url(url)
-                .post(payload.toRequestBody(jsonMediaType))
+                .post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType))
                 .header("Title", "Car diag state")
                 .header("Tags", "cmd,diag_state,req_$reqId")
                 .header("Priority", "3")
@@ -661,7 +716,7 @@ object SentryNtfyClient {
             put("validUntilSec", validUntilSec.coerceAtLeast(0L))
             put("ts", nowSec)
         }.toString()
-        val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+        val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("climate_handoff HTTP ${resp.code}")
         }
@@ -685,7 +740,7 @@ object SentryNtfyClient {
             put("armSentry", armSentry)
             put("ts", nowSec)
         }.toString()
-        val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+        val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("secure_all HTTP ${resp.code}")
         }
@@ -729,7 +784,7 @@ object SentryNtfyClient {
             put("target", target)
             put("ts", nowSec)
         }.toString()
-        val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+        val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("warn HTTP ${resp.code}")
         }
@@ -763,15 +818,17 @@ object SentryNtfyClient {
             put("target", target)
             put("ts", nowSec)
         }.toString()
+        val (wireWav, wavEncrypted) = wrapCommandMedia(topic, cmdTopic, wavBytes)
+        val wireMeta = wrapCommandPayload(topic, cmdTopic, metaJson)
         val url = "$base/$cmdTopic".toHttpUrlOrNull()
             ?.newBuilder()
-            ?.addQueryParameter("filename", "warn.wav")
-            ?.addQueryParameter("message", metaJson)
+            ?.addQueryParameter("filename", if (wavEncrypted) "warn.zue" else "warn.wav")
+            ?.addQueryParameter("message", wireMeta)
             ?.build()
             ?: error("Malformed warn_audio URL")
         val req = Request.Builder()
             .url(url)
-            .put(wavBytes.toRequestBody("audio/wav".toMediaType()))
+            .put(wireWav.toRequestBody(if (wavEncrypted) octetMediaType else "audio/wav".toMediaType()))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("warn_audio HTTP ${resp.code}")
@@ -807,7 +864,7 @@ object SentryNtfyClient {
         }.toString()
         if (clear) {
             val url = "$base/$cmdTopic".toHttpUrlOrNull() ?: error("Malformed save_deter_audio URL")
-            val req = Request.Builder().url(url).post(metaJson.toRequestBody(jsonMediaType)).build()
+            val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, metaJson).toRequestBody(jsonMediaType)).build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("save_deter_audio HTTP ${resp.code}")
             }
@@ -817,15 +874,17 @@ object SentryNtfyClient {
         require(bytes.size in 45..com.openzeekr.app.carbridge.PhoneTtsWavSynthesizer.MAX_WAV_BYTES) {
             "Invalid WAV size (${bytes.size} bytes)"
         }
+        val (wireWav, wavEncrypted) = wrapCommandMedia(topic, cmdTopic, bytes)
+        val wireMeta = wrapCommandPayload(topic, cmdTopic, metaJson)
         val url = "$base/$cmdTopic".toHttpUrlOrNull()
             ?.newBuilder()
-            ?.addQueryParameter("filename", "${cleanSlot}.wav")
-            ?.addQueryParameter("message", metaJson)
+            ?.addQueryParameter("filename", if (wavEncrypted) "${cleanSlot}.zue" else "${cleanSlot}.wav")
+            ?.addQueryParameter("message", wireMeta)
             ?.build()
             ?: error("Malformed save_deter_audio URL")
         val req = Request.Builder()
             .url(url)
-            .put(bytes.toRequestBody("audio/wav".toMediaType()))
+            .put(wireWav.toRequestBody(if (wavEncrypted) octetMediaType else "audio/wav".toMediaType()))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("save_deter_audio HTTP ${resp.code}")
@@ -859,7 +918,7 @@ object SentryNtfyClient {
             put("positionLights", profile.positionLights)
             put("ts", nowSec)
         }.toString()
-        val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+        val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("test_deter HTTP ${resp.code}")
         }
@@ -932,7 +991,7 @@ object SentryNtfyClient {
             put("reqId", reqId)
             put("ts", nowSec)
         }.toString()
-        val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+        val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("car_action HTTP ${resp.code}")
         }
@@ -1039,7 +1098,7 @@ object SentryNtfyClient {
             put("ts", System.currentTimeMillis() / 1000L)
         }.toString()
         val pubOk = runCatching {
-            val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+            val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
             http.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
         if (!pubOk) return@withContext null
@@ -1081,7 +1140,7 @@ object SentryNtfyClient {
             put("ts", System.currentTimeMillis() / 1000L)
         }.toString()
         val pubOk = runCatching {
-            val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+            val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
             http.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
         if (!pubOk) return@withContext null
@@ -1135,7 +1194,7 @@ object SentryNtfyClient {
                 put("ts", System.currentTimeMillis() / 1000L)
             }.toString()
             val pubOk = runCatching {
-                val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+                val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
                 http.newCall(req).execute().use { it.isSuccessful }
             }.getOrDefault(false)
             if (!pubOk) return@withContext null
@@ -1156,13 +1215,17 @@ object SentryNtfyClient {
         }
 
     /** Downloads a bounded JPEG/PNG attachment directly into memory (verifying size cap & magic bytes). */
-    fun downloadSnapshotBytes(attachmentUrl: String): Result<ByteArray> = runCatching {
+    fun downloadSnapshotBytes(
+        attachmentUrl: String,
+        topic: String = activeCryptoTopic,
+    ): Result<ByteArray> = runCatching {
         require(attachmentUrl.startsWith("https://", ignoreCase = true)) { "Attachment URL must use HTTPS" }
+        val wireLimit = MAX_SNAPSHOT_BYTES + 128L
         val req = Request.Builder().url(attachmentUrl).get().build()
         downloadHttp.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("Snapshot HTTP ${resp.code}")
             val contentLen = resp.body?.contentLength() ?: -1L
-            if (contentLen > MAX_SNAPSHOT_BYTES) error("Snapshot exceeds budget")
+            if (contentLen > wireLimit) error("Snapshot exceeds budget")
             val stream = resp.body?.byteStream() ?: error("Empty body")
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(8 * 1024)
@@ -1171,10 +1234,10 @@ object SentryNtfyClient {
                 val n = stream.read(buf)
                 if (n <= 0) break
                 total += n
-                if (total > MAX_SNAPSHOT_BYTES) error("Snapshot exceeds budget")
+                if (total > wireLimit) error("Snapshot exceeds budget")
                 out.write(buf, 0, n)
             }
-            val bytes = out.toByteArray()
+            val bytes = unwrapMediaBytes(topic, out.toByteArray())
             val valid = bytes.size >= 4 && (
                 (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()) ||
                     (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte())
@@ -1207,7 +1270,7 @@ object SentryNtfyClient {
             put("ts", System.currentTimeMillis() / 1000L)
         }.toString()
         val pubOk = runCatching {
-            val req = Request.Builder().url(url).post(payload.toRequestBody(jsonMediaType)).build()
+            val req = Request.Builder().url(url).post(wrapCommandPayload(topic, cmdTopic, payload).toRequestBody(jsonMediaType)).build()
             http.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
         if (!pubOk) return@withContext null
@@ -1238,12 +1301,12 @@ object SentryNtfyClient {
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("ntfy HTTP ${resp.code}")
             val body = resp.body?.string().orEmpty()
-            parseNdjson(body)
+            parseNdjson(body, topic)
         }
     }
 
     /** Parse NDJSON lines returned by `GET /<topic>/json?poll=1`. */
-    internal fun parseNdjson(ndjson: String): List<RawNtfyMessage> {
+    internal fun parseNdjson(ndjson: String, topic: String = activeCryptoTopic): List<RawNtfyMessage> {
         val out = ArrayList<RawNtfyMessage>()
         for (line in ndjson.lineSequence()) {
             val trimmed = line.trim()
@@ -1253,7 +1316,7 @@ object SentryNtfyClient {
             val id = obj.str("id")?.takeIf { it.isNotBlank() } ?: continue
             val timeSec = obj.longOf("time") ?: (System.currentTimeMillis() / 1000L)
             val title = obj.str("title").orEmpty().ifBlank { "Sentry alert" }
-            val msg = obj.str("message").orEmpty()
+            val msg = unwrapReplyText(topic, obj.str("message").orEmpty())
             val tags = (obj["tags"] as? JsonArray)
                 ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }
                 .orEmpty()
@@ -1274,50 +1337,21 @@ object SentryNtfyClient {
     }
 
     /** Download a single JPEG attachment into [destFile], enforcing [MAX_SNAPSHOT_BYTES] and JPEG header. */
-    fun downloadSnapshot(attachmentUrl: String, destFile: File): Result<Long> = runCatching {
-        require(attachmentUrl.startsWith("https://", ignoreCase = true)) { "Attachment URL must use HTTPS" }
-        val req = Request.Builder().url(attachmentUrl).get().build()
-        downloadHttp.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("Snapshot HTTP ${resp.code}")
-            val contentLen = resp.body?.contentLength() ?: -1L
-            if (contentLen > MAX_SNAPSHOT_BYTES) {
-                error("Snapshot exceeds ${MAX_SNAPSHOT_BYTES / 1024} KB budget")
-            }
-            val stream = resp.body?.byteStream() ?: error("Empty snapshot body")
-            val tmp = File(destFile.parentFile?.apply { mkdirs() }, "${destFile.name}.${java.util.UUID.randomUUID()}.part")
-            var total = 0L
-            val header = ByteArray(2)
-            var headerRead = 0
-            try {
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(8 * 1024)
-                    while (true) {
-                        val n = stream.read(buf)
-                        if (n <= 0) break
-                        if (headerRead < 2) {
-                            val take = minOf(2 - headerRead, n)
-                            System.arraycopy(buf, 0, header, headerRead, take)
-                            headerRead += take
-                        }
-                        total += n
-                        if (total > MAX_SNAPSHOT_BYTES) {
-                            error("Snapshot exceeds ${MAX_SNAPSHOT_BYTES / 1024} KB budget")
-                        }
-                        out.write(buf, 0, n)
-                    }
-                }
-                val isJpegOrPng = headerRead >= 2 && (
-                    (header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte()) ||
-                        (header[0] == 0x89.toByte() && header[1] == 0x50.toByte())
-                    )
-                if (!isJpegOrPng) error("Attachment is not a valid JPEG/PNG image")
-                if (destFile.exists()) destFile.delete()
-                check(tmp.renameTo(destFile)) { "Could not finalize snapshot file" }
-                total
-            } catch (t: Throwable) {
-                runCatching { tmp.delete() }
-                throw t
-            }
+    fun downloadSnapshot(
+        attachmentUrl: String,
+        destFile: File,
+        topic: String = activeCryptoTopic,
+    ): Result<Long> = runCatching {
+        val bytes = downloadSnapshotBytes(attachmentUrl, topic).getOrThrow()
+        val tmp = File(destFile.parentFile?.apply { mkdirs() }, "${destFile.name}.${java.util.UUID.randomUUID()}.part")
+        try {
+            FileOutputStream(tmp).use { it.write(bytes) }
+            if (destFile.exists()) destFile.delete()
+            check(tmp.renameTo(destFile)) { "Could not finalize snapshot file" }
+            bytes.size.toLong()
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
         }
     }
 

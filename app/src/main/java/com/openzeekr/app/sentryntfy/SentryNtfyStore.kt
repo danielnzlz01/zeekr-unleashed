@@ -112,6 +112,8 @@ data class SentryNtfyConfig(
     val enabled: Boolean = false,
     val serverUrl: String = SentryNtfyStore.DEFAULT_SERVER,
     val topic: String = "",
+    /** 256-bit ZUE2 E2E pairing key (43-char base64url) paired via QR or auto-bootstrapped over local BT. */
+    val e2eKey: String = "",
     val photoMode: PhotoDownloadMode = PhotoDownloadMode.ALWAYS_WITHIN_CAP,
     /** Quiet-period threshold in minutes (default 10 min): follow-ups within this window update silently. */
     val burstCooldownMin: Int = SentryNtfyStore.DEFAULT_BURST_COOLDOWN_MIN,
@@ -139,6 +141,9 @@ data class SentryNtfyConfig(
         get() = SentryNtfyStore.normalizeServer(serverUrl).isNotEmpty() &&
             SentryNtfyStore.isValidTopic(topic)
 
+    val hasE2eKey: Boolean
+        get() = NtfyCrypto.isValidKey(e2eKey)
+
     fun canEnhanceNow(nowSec: Long = System.currentTimeMillis() / 1000L): Boolean =
         lastCarCaptureAtSec > 0L && (nowSec - lastCarCaptureAtSec) in 0..SentryNtfyStore.ENHANCE_WINDOW_SEC
 
@@ -150,10 +155,10 @@ data class SentryNtfyConfig(
 }
 
 /**
- * Encrypted, isolated store for the `zeekr-shortcut-car` -> `ntfy` Sentry photo & snapshot bridge.
- * Secrets (`serverUrl`, `topic`) stay in [EncryptedSharedPreferences], while non-secret event
+ * Encrypted, isolated store for the `zeekr-unleashed-car` -> `ntfy` Sentry photo & snapshot bridge.
+ * Secrets (`serverUrl`, `topic`, `e2eKey`) stay in [EncryptedSharedPreferences], while non-secret event
  * history uses R8-safe manual DOM JSON in its own plain SharedPreferences file so snapshots survive
- * APK upgrades and Keystore fallbacks cleanly. Never logs the secret topic name or full URL.
+ * APK upgrades and Keystore fallbacks cleanly. Never logs the secret topic name, key, or full URL.
  */
 class SentryNtfyStore private constructor(
     private val prefs: SharedPreferences,
@@ -162,6 +167,11 @@ class SentryNtfyStore private constructor(
 ) {
     private val _state = MutableStateFlow(read())
     val state: StateFlow<SentryNtfyConfig> = _state.asStateFlow()
+
+    init {
+        val cur = _state.value
+        SentryNtfyClient.setActiveCrypto(cur.topic, cur.e2eKey)
+    }
 
     private val _manualStatus = MutableStateFlow<ManualSnapshotStatus>(ManualSnapshotStatus.Idle)
     val manualStatus: StateFlow<ManualSnapshotStatus> = _manualStatus.asStateFlow()
@@ -179,7 +189,20 @@ class SentryNtfyStore private constructor(
 
     @Synchronized
     fun reload() {
-        _state.value = read()
+        val fresh = read()
+        _state.value = fresh
+        SentryNtfyClient.setActiveCrypto(fresh.topic, fresh.e2eKey)
+    }
+
+    @Synchronized
+    fun setE2eKey(rawKey: String) {
+        val clean = rawKey.trim()
+        if (!NtfyCrypto.isValidKey(clean)) return
+        if (_state.value.e2eKey == clean) {
+            SentryNtfyClient.setActiveCrypto(_state.value.topic, clean)
+            return
+        }
+        update { it.copy(e2eKey = clean) }
     }
 
     fun setManualStatus(status: ManualSnapshotStatus) {
@@ -226,6 +249,7 @@ class SentryNtfyStore private constructor(
         }
         write(next)
         _state.value = next
+        SentryNtfyClient.setActiveCrypto(next.topic, next.e2eKey)
         return next
     }
 
@@ -319,6 +343,7 @@ class SentryNtfyStore private constructor(
                 enabled = prefs.getBoolean(K_ENABLED, false),
                 serverUrl = prefs.getString(K_SERVER, DEFAULT_SERVER).orEmpty().ifBlank { DEFAULT_SERVER },
                 topic = prefs.getString(K_TOPIC, "").orEmpty(),
+                e2eKey = prefs.getString(K_E2E_KEY, "").orEmpty(),
                 photoMode = effectiveMode,
                 burstCooldownMin = prefs.getInt(K_BURST_MIN, DEFAULT_BURST_COOLDOWN_MIN),
                 dailyCapMb = prefs.getInt(K_DAILY_CAP_MB, DEFAULT_DAILY_CAP_MB),
@@ -345,6 +370,7 @@ class SentryNtfyStore private constructor(
             .putBoolean(K_ENABLED, c.enabled)
             .putString(K_SERVER, c.serverUrl)
             .putString(K_TOPIC, c.topic)
+            .putString(K_E2E_KEY, c.e2eKey)
             .putString(K_PHOTO_MODE, c.photoMode.name)
             .putInt(K_BURST_MIN, c.burstCooldownMin)
             .putInt(K_DAILY_CAP_MB, c.dailyCapMb)
@@ -447,6 +473,7 @@ class SentryNtfyStore private constructor(
         private const val K_ENABLED = "enabled"
         private const val K_SERVER = "server_url"
         private const val K_TOPIC = "topic"
+        private const val K_E2E_KEY = "e2e_key"
         private const val K_PHOTO_MODE = "photo_mode"
         private const val K_BURST_MIN = "burst_cooldown_min"
         private const val K_DAILY_CAP_MB = "daily_cap_mb"
@@ -495,9 +522,11 @@ class SentryNtfyStore private constructor(
             val validPrune = if (c.autoPruneGalleryDays in AUTO_PRUNE_OPTIONS_DAYS) c.autoPruneGalleryDays else DEFAULT_AUTO_PRUNE_GALLERY_DAYS
             val today = LocalDate.now().toString()
             val normBytes = if (c.usageDayKey == today) c.todayDownloadedBytes.coerceAtLeast(0L) else 0L
+            val cleanKey = c.e2eKey.trim().takeIf { NtfyCrypto.isValidKey(it) }.orEmpty()
             return c.copy(
                 serverUrl = normServer,
                 topic = c.topic.trim(),
+                e2eKey = cleanKey,
                 burstCooldownMin = c.burstCooldownMin.coerceIn(MIN_BURST_COOLDOWN_MIN, MAX_BURST_COOLDOWN_MIN),
                 dailyCapMb = validCap,
                 autoPruneGalleryDays = validPrune,
@@ -523,6 +552,15 @@ class SentryNtfyStore private constructor(
         fun isValidTopic(topic: String): Boolean = TOPIC_REGEX.matches(topic.trim())
 
         fun parseTopicOrLink(currentServer: String, rawInput: String): Pair<String, String> {
+            val (server, topic, _) = parseTopicLinkWithKey(currentServer, rawInput)
+            return server to topic
+        }
+
+        /**
+         * Parses a bare topic or `ntfy://` / `https://` pairing QR link, extracting the server URL,
+         * topic name, and optional 256-bit ZUE2 pairing key (`?k=<base64url>`).
+         */
+        fun parseTopicLinkWithKey(currentServer: String, rawInput: String): Triple<String, String, String> {
             val s = rawInput.trim()
             if (s.startsWith("ntfy://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true)) {
                 val httpsEquiv = if (s.startsWith("ntfy://", ignoreCase = true)) {
@@ -537,10 +575,28 @@ class SentryNtfyStore private constructor(
                     val prefixPath = segs.dropLast(1).joinToString("/").let { if (it.isEmpty()) "" else "/$it" }
                     val portPart = if (uri.port > 0 && uri.port != 443) ":${uri.port}" else ""
                     val server = normalizeServer("https://${uri.host}$portPart$prefixPath").ifEmpty { currentServer }
-                    return server to topic
+                    val parsedKey = extractQueryParam(uri.rawQuery, "k")
+                        .takeIf { NtfyCrypto.isValidKey(it) }
+                        .orEmpty()
+                    return Triple(server, topic, parsedKey)
                 }
             }
-            return normalizeServer(currentServer).ifEmpty { DEFAULT_SERVER } to s
+            return Triple(normalizeServer(currentServer).ifEmpty { DEFAULT_SERVER }, s, "")
+        }
+
+        private fun extractQueryParam(rawQuery: String?, name: String): String {
+            if (rawQuery.isNullOrBlank()) return ""
+            for (part in rawQuery.split('&')) {
+                val eq = part.indexOf('=')
+                if (eq <= 0) continue
+                val k = part.substring(0, eq)
+                if (k == name) {
+                    return runCatching {
+                        java.net.URLDecoder.decode(part.substring(eq + 1), "UTF-8").trim()
+                    }.getOrDefault("")
+                }
+            }
+            return ""
         }
 
         /**
