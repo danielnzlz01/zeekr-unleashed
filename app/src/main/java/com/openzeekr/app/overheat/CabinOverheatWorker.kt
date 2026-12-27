@@ -57,8 +57,7 @@ class CabinOverheatWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         CarNotifier.ensureChannels(applicationContext)
-        val notif = NotificationCompat.Builder(applicationContext, CarNotificationCategory.SECURITY.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(applicationContext, CarNotificationCategory.SECURITY.channelId)
             .setContentTitle(applicationContext.getString(R.string.overheat_notif_checking))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)

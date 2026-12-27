@@ -693,13 +693,9 @@
     <string name="sentry_event_video_source_factory">Factory Sentry</string>
     <string name="sentry_event_video_source_evcam">EVCam Fallback</string>
 
-    <!-- Smart Ready-to-Drive Default Drive Mode Selector -->
-    <string name="rtd_drive_mode_title">Default Drive Mode on Start</string>
-    <string name="rtd_drive_mode_sub">Applied once per drive (Valet Mode always enforces Comfort). Never overrides manual mid-drive switches.</string>
-    <string name="rtd_drive_mode_off">Off</string>
-    <string name="rtd_drive_mode_comfort">Comfort</string>
-    <string name="rtd_drive_mode_standard">Standard</string>
-    <string name="rtd_drive_mode_sport">Sport</string>
+    <!-- Smart Ready-to-Drive Default Drive Profile Startup Toggle -->
+    <string name="rtd_drive_mode_title">Apply Default Drive Profile on Start</string>
+    <string name="rtd_drive_mode_sub">Applies your Default profile below once per drive (Valet Mode always enforces Comfort). Never overrides manual mid-drive switches.</string>
 
     <!-- Guest Drive Trip Tag -->
     <string name="car_logs_guest_pill">Guest</string>

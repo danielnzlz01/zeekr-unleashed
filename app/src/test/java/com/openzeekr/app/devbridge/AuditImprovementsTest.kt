@@ -119,6 +119,138 @@ class AuditImprovementsTest {
     }
 
     @Test
+    fun backupSerializerRoundTripsTrustedAreasUserPrefsAndNeverLeaksSecrets() {
+        val original = com.openzeekr.app.config.SecretsConfig(
+            email = "owner@example.com",
+            password = "SUPER_SECRET_PASSWORD",
+            accessToken = "BEARER_SECRET_TOKEN",
+            azureToken = "AZURE_SECRET_TOKEN",
+            xchangerToken = "XCHANGER_SECRET_TOKEN",
+            hmacSecretKey = "HMAC_SECRET_KEY",
+            vin = "L6T79Z7Z1SECRET01",
+            sentryExclusionZones = listOf(
+                com.openzeekr.app.config.GeoZone("Home", 19.3682, -99.1401, 150.0),
+                com.openzeekr.app.config.GeoZone("Office", 19.4326, -99.1332, 200.0),
+            ),
+            proximityExclusionZones = listOf(
+                com.openzeekr.app.config.GeoZone("Garage", 19.3682, -99.1401, 80.0),
+            ),
+            theme = "studio_dark",
+            pressureUnit = "psi",
+            tempUnit = "c",
+            distanceUnit = "km",
+            carNickname = "Black 7X",
+            chargeLimitPct = 90,
+            autoSentryOnLock = true,
+            presenceOffloadEnabled = false,
+            proximitySensitivity = "veryclose",
+            lockSensitivity = "far",
+            calibNearRssi = -58,
+            calibFarRssi = -82,
+            calibInsideRssi = -49,
+            forceUnlockKeyCombo = true,
+            devMode = true,
+        )
+
+        val userPrefsJson = BackupSerializer.encodeUserPrefs(original)
+        val encoded = BackupSerializer.encodePayload(
+            prefMaps = emptyMap(),
+            ntfySection = null,
+            exportedAtMs = 1_798_345_000_000L,
+            userPrefsSection = userPrefsJson,
+            appLanguage = "en",
+        )
+
+        // Security boundary: NO secrets/tokens/VIN may ever appear in the backup JSON
+        assertFalse(encoded.contains("SUPER_SECRET_PASSWORD"))
+        assertFalse(encoded.contains("BEARER_SECRET_TOKEN"))
+        assertFalse(encoded.contains("AZURE_SECRET_TOKEN"))
+        assertFalse(encoded.contains("XCHANGER_SECRET_TOKEN"))
+        assertFalse(encoded.contains("HMAC_SECRET_KEY"))
+        assertFalse(encoded.contains("L6T79Z7Z1SECRET01"))
+        assertFalse(encoded.contains("owner@example.com"))
+
+        val decoded = BackupSerializer.decodePayload(encoded)
+        assertNotNull(decoded)
+        decoded!!
+        assertNotNull(decoded.userPrefs)
+        assertEquals("en", decoded.appLanguage)
+
+        val fresh = com.openzeekr.app.config.SecretsConfig(
+            email = "active@example.com",
+            accessToken = "KEEP_EXISTING_TOKEN",
+            vin = "KEEP_EXISTING_VIN",
+        )
+        val merged = BackupSerializer.applyUserPrefs(fresh, decoded.userPrefs!!)
+        assertEquals(original.sentryExclusionZones, merged.sentryExclusionZones)
+        assertEquals(original.proximityExclusionZones, merged.proximityExclusionZones)
+        assertEquals("studio_dark", merged.theme)
+        assertEquals("psi", merged.pressureUnit)
+        assertEquals("c", merged.tempUnit)
+        assertEquals("km", merged.distanceUnit)
+        assertEquals("Black 7X", merged.carNickname)
+        assertEquals(90, merged.chargeLimitPct)
+        assertTrue(merged.autoSentryOnLock)
+        assertFalse(merged.presenceOffloadEnabled)
+        assertEquals("veryclose", merged.proximitySensitivity)
+        assertEquals("far", merged.lockSensitivity)
+        assertEquals(-58, merged.calibNearRssi)
+        assertEquals(-82, merged.calibFarRssi)
+        assertEquals(-49, merged.calibInsideRssi)
+        assertTrue(merged.forceUnlockKeyCombo)
+        assertTrue(merged.devMode)
+        // Existing live credentials must remain intact
+        assertEquals("active@example.com", merged.email)
+        assertEquals("KEEP_EXISTING_TOKEN", merged.accessToken)
+        assertEquals("KEEP_EXISTING_VIN", merged.vin)
+    }
+
+    @Test
+    fun backupSerializerResolvesAppLanguageFromTopLevelAndLegacyPrefs() {
+        val withTopLevel = BackupSerializer.decodePayload(
+            BackupSerializer.encodePayload(
+                prefMaps = mapOf("openzeekr_app_language.prefs" to mapOf("lang_tag" to "es")),
+                ntfySection = null,
+                appLanguage = "en-US",
+            ),
+        )!!
+        assertEquals("en", BackupSerializer.resolveRestoredLanguageTag(withTopLevel))
+
+        val legacyOnly = BackupSerializer.decodePayload(
+            BackupSerializer.encodePayload(
+                prefMaps = mapOf("openzeekr_app_language.prefs" to mapOf("lang_tag" to "en")),
+                ntfySection = null,
+                appLanguage = null,
+            ),
+        )!!
+        assertEquals("en", BackupSerializer.resolveRestoredLanguageTag(legacyOnly))
+
+        val systemDefault = BackupSerializer.decodePayload(
+            BackupSerializer.encodePayload(
+                prefMaps = emptyMap(),
+                ntfySection = null,
+                appLanguage = "",
+            ),
+        )!!
+        assertEquals("", BackupSerializer.resolveRestoredLanguageTag(systemDefault))
+
+        val absent = BackupSerializer.decodePayload(
+            BackupSerializer.encodePayload(
+                prefMaps = emptyMap(),
+                ntfySection = null,
+                appLanguage = null,
+            ),
+        )!!
+        assertNull(BackupSerializer.resolveRestoredLanguageTag(absent))
+    }
+
+    @Test
+    fun carNotifierUsesMidnightElectricTealAccentColor() {
+        assertEquals(0xFF0B6E7F.toInt(), com.openzeekr.app.util.CarNotifier.NOTIF_ACCENT_COLOR)
+    }
+
+
+    @Test
     fun parseParkPhotoReplyValidatesImageMagicHeader() {
         val jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00, 0x10)
         val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A)

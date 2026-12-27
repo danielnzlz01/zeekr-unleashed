@@ -102,8 +102,7 @@ object CarNotifier {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
-        val n = NotificationCompat.Builder(ctx, category.channelId)
-            .setSmallIcon(R.drawable.ic_logo)
+        val n = newBuilder(ctx, category.channelId)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -139,8 +138,7 @@ object CarNotifier {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
-        val n = NotificationCompat.Builder(ctx, category.channelId)
-            .setSmallIcon(R.drawable.ic_logo)
+        val n = newBuilder(ctx, category.channelId)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -158,6 +156,22 @@ object CarNotifier {
     fun cancelAlert(ctx: Context, notifId: Int) {
         runCatching { NotificationManagerCompat.from(ctx).cancel(notifId) }
     }
+
+    /**
+     * Midnight Electric Teal brand accent for Android / One UI notification circular icon badges
+     * (derived from the ZeekrUnleashed cyan bolt, WCAG AA > 5.6:1 contrast against white glyph,
+     * crisp separation on both dark-mode and light-mode notification cards).
+     */
+    const val NOTIF_ACCENT_COLOR: Int = 0xFF0B6E7F.toInt()
+
+    /**
+     * Creates a [NotificationCompat.Builder] pre-branded with the pure-white monochrome
+     * [R.drawable.ic_notif_logo] small icon and [NOTIF_ACCENT_COLOR].
+     */
+    fun newBuilder(ctx: Context, channelId: String): NotificationCompat.Builder =
+        NotificationCompat.Builder(ctx, channelId)
+            .setSmallIcon(R.drawable.ic_notif_logo)
+            .setColor(NOTIF_ACCENT_COLOR)
 
     /** Stable notification id for the walk-away lock-verification alert (so updates replace it). */
     const val LOCK_ALERT_ID = 0x10C7

@@ -51,8 +51,7 @@ object AutomationStatusNotifier {
         if (!canPost(appCtx)) return
         CarNotifier.ensureChannels(appCtx)
 
-        val builder = NotificationCompat.Builder(appCtx, category.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val builder = CarNotifier.newBuilder(appCtx, category.channelId)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -93,8 +92,7 @@ object AutomationStatusNotifier {
         } else {
             body
         }
-        val builder = NotificationCompat.Builder(appCtx, category.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val builder = CarNotifier.newBuilder(appCtx, category.channelId)
             .setContentTitle(title)
             .setContentText(fullBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(fullBody))
@@ -128,8 +126,7 @@ object AutomationStatusNotifier {
         if (!canPost(appCtx)) return
         CarNotifier.ensureChannels(appCtx)
 
-        val builder = NotificationCompat.Builder(appCtx, category.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val builder = CarNotifier.newBuilder(appCtx, category.channelId)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

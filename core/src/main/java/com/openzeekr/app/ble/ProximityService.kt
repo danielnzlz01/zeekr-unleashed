@@ -525,10 +525,9 @@ class ProximityService : Service() {
 
     private fun startInForeground() {
         createChannel()
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notification: Notification = CarNotifier.newBuilder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.proximity_notif_title))
             .setContentText(getString(R.string.proximity_notif_text))
-            .setSmallIcon(R.drawable.ic_logo)
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()

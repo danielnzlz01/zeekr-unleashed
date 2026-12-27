@@ -327,8 +327,7 @@ object WidgetConfirmGuard {
         val confirmBtn = context.getString(
             if (pending.turningOn) R.string.widget_confirm_btn_enable else R.string.widget_confirm_btn_disable,
         )
-        val notif = NotificationCompat.Builder(context, category.channelId)
-            .setSmallIcon(com.openzeekr.core.R.drawable.ic_logo)
+        val notif = CarNotifier.newBuilder(context, category.channelId)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
