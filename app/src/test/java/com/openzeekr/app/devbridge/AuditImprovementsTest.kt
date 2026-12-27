@@ -94,6 +94,10 @@ class AuditImprovementsTest {
             ),
             ntfySection = null,
             exportedAtMs = 1_766_800_000_000L,
+            devBridgeSection = buildJsonObject {
+                put("githubToken", JsonPrimitive("github_pat_test_123"))
+                put("targetRepo", JsonPrimitive("danielnzlz01/zeekr-debug-logs"))
+            },
         )
         val decoded = BackupSerializer.decodePayload(encoded)
         assertNotNull(decoded)
@@ -110,6 +114,8 @@ class AuditImprovementsTest {
         assertEquals("Level B2", decoded.prefs["oz_parking_spot_memo_v1"]?.get("note"))
         assertEquals("[]", decoded.prefs["oz_live_drive_trail"]?.get("points_json"))
         assertFalse(decoded.prefs.containsKey("openzeekr_secure_config"))
+        assertEquals("github_pat_test_123", (decoded.devBridge?.get("githubToken") as? JsonPrimitive)?.content)
+        assertEquals("danielnzlz01/zeekr-debug-logs", (decoded.devBridge?.get("targetRepo") as? JsonPrimitive)?.content)
     }
 
     @Test

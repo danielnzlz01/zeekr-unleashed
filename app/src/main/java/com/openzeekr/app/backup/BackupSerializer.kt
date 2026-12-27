@@ -94,6 +94,7 @@ object BackupSerializer {
         ntfySection: JsonObject?,
         exportedAtMs: Long = System.currentTimeMillis(),
         dataFiles: Map<String, String> = emptyMap(),
+        devBridgeSection: JsonObject? = null,
     ): String = buildJsonObject {
         put("formatVersion", FORMAT_VERSION)
         put("exportedAtMs", exportedAtMs)
@@ -127,6 +128,9 @@ object BackupSerializer {
         if (ntfySection != null) {
             put("sentryNtfy", ntfySection)
         }
+        if (devBridgeSection != null) {
+            put("devBridge", devBridgeSection)
+        }
     }.toString()
 
     internal fun encodeEntry(value: Any?): JsonObject? = when (value) {
@@ -147,6 +151,7 @@ object BackupSerializer {
         val prefs: Map<String, Map<String, Any>>,
         val sentryNtfy: JsonObject?,
         val files: Map<String, String> = emptyMap(),
+        val devBridge: JsonObject? = null,
     )
 
     /** Pure decoder/validator for unit tests & live restore. */
@@ -192,10 +197,17 @@ object BackupSerializer {
             }
         }
         val ntfyObj = root["sentryNtfy"] as? JsonObject
-        return DecodedBackup(formatVersion = ver, prefs = decodedPrefs, sentryNtfy = ntfyObj, files = decodedFiles)
+        val devBridgeObj = root["devBridge"] as? JsonObject
+        return DecodedBackup(
+            formatVersion = ver,
+            prefs = decodedPrefs,
+            sentryNtfy = ntfyObj,
+            files = decodedFiles,
+            devBridge = devBridgeObj,
+        )
     }
 
-    /** Exports all allowlisted OpenZeekr preferences, histories, and `ntfy` settings as JSON. */
+    /** Exports all allowlisted OpenZeekr preferences, histories, `ntfy`, and Dev Bridge settings as JSON. */
     fun exportAll(context: Context): String {
         val appCtx = context.applicationContext
         val prefMaps = LinkedHashMap<String, Map<String, Any?>>()
@@ -224,10 +236,17 @@ object BackupSerializer {
             put("saveToGallery", ntfyCfg.saveToGallery)
             put("autoPruneGalleryDays", ntfyCfg.autoPruneGalleryDays)
         }
-        return encodePayload(prefMaps, ntfySection, dataFiles = dataFiles)
+        val devCfg = com.openzeekr.app.devbridge.DevBridgeStore.get(appCtx).current()
+        val devBridgeSection = if (devCfg.githubToken.isNotBlank() || devCfg.targetRepo != com.openzeekr.app.devbridge.DevBridgeStore.DEFAULT_REPO) {
+            buildJsonObject {
+                put("githubToken", devCfg.githubToken)
+                put("targetRepo", devCfg.targetRepo)
+            }
+        } else null
+        return encodePayload(prefMaps, ntfySection, dataFiles = dataFiles, devBridgeSection = devBridgeSection)
     }
 
-    /** Restores a previously exported backup JSON into allowlisted stores + `SentryNtfyStore` and reloads live state. */
+    /** Restores a previously exported backup JSON into allowlisted stores + `SentryNtfyStore` + `DevBridgeStore` and reloads live state. */
     fun importAll(context: Context, rawJson: String): BackupRestoreResult {
         val decoded = decodePayload(rawJson)
             ?: return BackupRestoreResult(ok = false, error = "Invalid or unsupported OpenZeekr backup file")
@@ -288,6 +307,18 @@ object BackupSerializer {
             }
             sections++
             keys += 7
+        }
+
+        decoded.devBridge?.let { d ->
+            val store = com.openzeekr.app.devbridge.DevBridgeStore.get(appCtx)
+            val cur = store.current()
+            val token = (d["githubToken"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.githubToken
+            val repo = (d["targetRepo"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: cur.targetRepo
+            if (token.isNotBlank() || repo != cur.targetRepo) {
+                store.saveTokenAndRepo(token = token, repo = repo)
+                sections++
+                keys += 2
+            }
         }
 
         // Refresh in-memory StateFlow caches so restored settings & logs take effect immediately.
