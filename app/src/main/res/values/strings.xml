@@ -1044,4 +1044,33 @@
     <string name="confirm_trunk_unlock_body" tools:ignore="MissingTranslation">This will release the trunk latch.</string>
     <string name="confirm_frunk_open_title" tools:ignore="MissingTranslation">Open frunk?</string>
     <string name="confirm_frunk_open_body" tools:ignore="MissingTranslation">This will release the front trunk latch. It must be closed manually.</string>
+
+    <!-- ===== v6 UX: Car BT pill, synced badges, real hero range, Power Doors, Trip Planner & Trackers ===== -->
+    <string name="nav_conn_car_bt" tools:ignore="MissingTranslation">Car BT</string>
+    <string name="car_logs_synced_at_fmt" tools:ignore="MissingTranslation">Synced %1$s</string>
+    <string name="vehicle_hero_real_range_fmt" tools:ignore="MissingTranslation">~%1$s real</string>
+    <string name="vehicle_slide_to_secure" tools:ignore="MissingTranslation">Slide to lock &amp; secure</string>
+    <string name="car_quick_actions_grp_doors" tools:ignore="MissingTranslation">Power Doors</string>
+    <string name="car_qa_door_driver" tools:ignore="MissingTranslation">Driver Door</string>
+    <string name="car_qa_door_passenger" tools:ignore="MissingTranslation">Passenger Door</string>
+    <string name="car_qa_door_rear_l" tools:ignore="MissingTranslation">Rear Left Door</string>
+    <string name="car_qa_door_rear_r" tools:ignore="MissingTranslation">Rear Right Door</string>
+    <string name="car_qa_door_confirm_title" tools:ignore="MissingTranslation">Open %1$s?</string>
+    <string name="car_qa_door_confirm_body" tools:ignore="MissingTranslation">This will power-open the door remotely. Make sure there is clearance beside the car.</string>
+    <string name="car_qa_door_confirm_btn" tools:ignore="MissingTranslation">Open door</string>
+    <string name="range_pred_plan_trip_btn" tools:ignore="MissingTranslation">Plan a trip</string>
+    <string name="range_pred_plan_trip_sub" tools:ignore="MissingTranslation">Spots, frequent routes &amp; address estimator</string>
+    <string name="range_pred_sheet_title" tools:ignore="MissingTranslation">Trip Energy Planner</string>
+    <string name="range_pred_tab_here" tools:ignore="MissingTranslation">From Here</string>
+    <string name="range_pred_tab_routes" tools:ignore="MissingTranslation">Routes</string>
+    <string name="range_pred_tab_search" tools:ignore="MissingTranslation">Search</string>
+    <string name="range_pred_select_dest_hint" formatted="false" tools:ignore="MissingTranslation">Pick a spot, frequent route, or search an address to estimate arrival battery % and elevation impact.</string>
+    <string name="range_pred_model_spots_title" tools:ignore="MissingTranslation">Model &amp; Frequent Spots</string>
+    <string name="car_logs_period_month" tools:ignore="MissingTranslation">Month</string>
+    <string name="car_logs_period_3m" tools:ignore="MissingTranslation">3M</string>
+    <string name="car_logs_period_all" tools:ignore="MissingTranslation">All</string>
+    <string name="car_logs_period_kwh" tools:ignore="MissingTranslation">Charged</string>
+    <string name="car_logs_period_cost" tools:ignore="MissingTranslation">Total cost</string>
+    <string name="car_logs_period_km" tools:ignore="MissingTranslation">Distance</string>
+    <string name="car_logs_unit_wh_km" tools:ignore="MissingTranslation">Wh/km</string>
 </resources>

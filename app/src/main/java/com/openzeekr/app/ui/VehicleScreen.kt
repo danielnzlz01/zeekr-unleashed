@@ -408,18 +408,47 @@ fun VehicleScreen(
     val securingAll by com.openzeekr.app.carbridge.CarRemoteActions.securingAll.collectAsState()
     val findingLights by com.openzeekr.app.carbridge.CarRemoteActions.findingLights.collectAsState()
 
-    fun runSecureAll() {
+    fun runSecureAll(
+        ntfyTimeoutMs: Long = 16_000L,
+        skipNtfyWhenSafeAndClosed: Boolean = false,
+        trackLockBusy: Boolean = false,
+    ) {
         if (securingAll) return
         lastCommandAtMs = System.currentTimeMillis()
+        if (trackLockBusy) lockBusy = true
         deps.appScope.launch {
-            val outcome = com.openzeekr.app.carbridge.CarRemoteActions.closeAndSecureAll(
-                context = ctx,
-                deps = deps,
-                armSentry = null,
-                onStatus = snackbar,
-            )
-            snackbar(outcome.summary)
+            try {
+                val outcome = com.openzeekr.app.carbridge.CarRemoteActions.closeAndSecureAll(
+                    context = ctx,
+                    deps = deps,
+                    armSentry = null,
+                    ntfyTimeoutMs = ntfyTimeoutMs,
+                    skipNtfyWhenSafeAndClosed = skipNtfyWhenSafeAndClosed,
+                    onStatus = snackbar,
+                )
+                snackbar(outcome.summary)
+            } finally {
+                if (trackLockBusy) lockBusy = false
+            }
         }
+    }
+
+    val logsState by remember(ctx) { com.openzeekr.app.carlogs.CarLogsStore.get(ctx).state }.collectAsState()
+    val heroRealRange = remember(logsState.trips, logsState.tariffs.batteryCapacityKwh, soc, effectiveOutTempStr, cfg.distanceUnit) {
+        val socInt = soc?.roundToInt() ?: return@remember null
+        val battKwh = logsState.tariffs.batteryCapacityKwh
+        val energyModel = com.openzeekr.app.energy.PersonalEnergyModel.fit(logsState.trips, battKwh)
+        if (energyModel.confidence == com.openzeekr.app.energy.ModelConfidence.PRIOR) return@remember null
+        val ambC = effectiveOutTempStr?.toDoubleOrNull() ?: 21.0
+        val est = energyModel.predictRealisticRange(
+            currentSocPct = socInt,
+            ambientTempC = ambC,
+            driveMode = energyModel.usualSettings.driveMode,
+            hvacOn = energyModel.usualSettings.hvacOn,
+            hvacSetTempC = energyModel.usualSettings.hvacSetTempC,
+            batteryCapacityKwh = battKwh,
+        )
+        Units.distance(est.mixedKm.toDouble(), cfg.distanceUnit)
     }
 
     fun runFindLights() {
@@ -470,8 +499,9 @@ fun VehicleScreen(
                     hero3d = hero3d, heroStatus = heroStatus, heroFx = heroFx,
                     soc = soc,
                     range = rangeStr?.let { s -> s.toDoubleOrNull()?.let { Units.distance(it, cfg.distanceUnit) } ?: ctx.getString(R.string.vehicle_range_km, s) },
+                    realRange = heroRealRange,
                     avgConsumption = elec?.avgConsumption?.let { fmt1(it) },
-                    locked = locked, lockBusy = lockBusy, charging = charging, plugged = plugged, powerKw = powerKw,
+                    locked = locked, lockBusy = lockBusy || securingAll, charging = charging, plugged = plugged, powerKw = powerKw,
                     phases = elec?.chargePhases, timeToFullMin = elec?.timeToFullyCharged,
                     chargeAmps = wholeOrNull(elec?.dcChargePileIAct) ?: wholeOrNull(elec?.chargeIAct),
                     chargeVolts = wholeOrNull(elec?.dcChargePileUAct) ?: wholeOrNull(elec?.chargeUAct),
@@ -497,7 +527,15 @@ fun VehicleScreen(
                     smartHoldTarget = smartHoldTarget,
                 ),
                 StudioHomeActions(
-                    onLockToggle = { door(!locked) },
+                    onLockToggle = {
+                        if (locked) {
+                            door(false)
+                        } else if (ntfyCfg.isConfigured) {
+                            runSecureAll(ntfyTimeoutMs = 8_000L, skipNtfyWhenSafeAndClosed = true, trackLockBusy = true)
+                        } else {
+                            door(true)
+                        }
+                    },
                     onClimate = { showClimate = true },
                     onCharge = { showCharge = true },
                     onWindows = { showWindows = true },
@@ -513,7 +551,7 @@ fun VehicleScreen(
                         }
                         deps.config.update { it.copy(chargeLimitPct = pct) }
                     },
-                    onSecureAll = ::runSecureAll,
+                    onSecureAll = null,
                     onCarActions = { showQuickActions = true },
                 ),
             )
@@ -524,7 +562,7 @@ fun VehicleScreen(
             securingAll = securingAll,
             findingLights = findingLights,
             onOpenTelemetry = { if (inDualPane) onOpenTelemetry() else showLiveTelemetry = true },
-            onSecureAll = ::runSecureAll,
+            onSecureAll = { runSecureAll() },
             onFindLights = ::runFindLights,
             onQuickActionResult = snackbar,
         )

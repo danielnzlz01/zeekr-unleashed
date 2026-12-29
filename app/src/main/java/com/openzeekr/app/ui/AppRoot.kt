@@ -255,7 +255,6 @@ fun AppRoot(deps: Deps) {
 
     val selectedTab = Tab.entries.firstOrNull { it.name == selectedTabName } ?: when {
         !loggedIn -> Tab.SYSTEM
-        !provisioned -> Tab.SYSTEM
         else -> Tab.VEHICLE
     }
     val selectedSmartSub = SmartSubTab.entries.firstOrNull { it.name == smartSubName } ?: SmartSubTab.AUTOMATIONS
@@ -277,8 +276,8 @@ fun AppRoot(deps: Deps) {
         selectedTabName = Tab.SYSTEM.name
     }
 
-    LaunchedEffect(loggedIn, provisioned) {
-        val authKey = "$loggedIn:$provisioned"
+    LaunchedEffect(loggedIn) {
+        val authKey = "$loggedIn"
         if (pendingSentryLink != null) {
             selectTab(Tab.SECURITY)
             lastAuthTabKey = authKey
@@ -290,10 +289,10 @@ fun AppRoot(deps: Deps) {
             return@LaunchedEffect
         }
         if (selectedTabName.isEmpty() || lastAuthTabKey != authKey) {
-            when {
-                !loggedIn -> openSystem(SystemCategory.ACCOUNT, openDetailOnCover = true)
-                !provisioned -> openSystem(SystemCategory.KEY, openDetailOnCover = true)
-                else -> selectTab(Tab.VEHICLE)
+            if (!loggedIn) {
+                openSystem(SystemCategory.ACCOUNT, openDetailOnCover = true)
+            } else {
+                selectTab(Tab.VEHICLE)
             }
             lastAuthTabKey = authKey
         }
@@ -319,6 +318,42 @@ fun AppRoot(deps: Deps) {
     val foldableStore = remember(context) { com.openzeekr.app.foldable.FoldableUiStore.get(context) }
     val foldableCfg by foldableStore.state.collectAsState()
     val bridgeCfg by remember(context) { com.openzeekr.app.carbridge.CarBridgeStore.get(context).state }.collectAsState()
+    val carBtConnected by remember(context) { com.openzeekr.app.btautosentry.BtAutoSentryStore.get(context).carBtConnected }.collectAsState()
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.openzeekr.app.btautosentry.BtAutoSentryStore.get(context).refreshCarBtConnected(context)
+        }
+    }
+    // Throttled zero-data BT-only auto-refresh when navigating tabs inside the car (20 s per surface).
+    val btTabLastRefreshMs = remember { mutableMapOf<String, Long>() }
+    LaunchedEffect(selectedTab, selectedSmartSub, carBtConnected) {
+        if (!carBtConnected) return@LaunchedEffect
+        val key = when {
+            selectedTab == Tab.VEHICLE -> "vehicle"
+            selectedTab == Tab.SMART && selectedSmartSub == SmartSubTab.TRACKERS -> "trackers"
+            selectedTab == Tab.SMART && selectedSmartSub == SmartSubTab.AUTOMATIONS -> "automations"
+            else -> return@LaunchedEffect
+        }
+        val nowMs = System.currentTimeMillis()
+        val prevMs = btTabLastRefreshMs[key] ?: 0L
+        if (nowMs - prevMs < 20_000L) return@LaunchedEffect
+        btTabLastRefreshMs[key] = nowMs
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            when (key) {
+                "vehicle" -> runCatching {
+                    com.openzeekr.app.carlogs.CarLogsSyncWorker.refreshBtTelemetryIfConnected(context)
+                }
+                "trackers" -> runCatching {
+                    com.openzeekr.app.carlogs.CarLogsSyncWorker.syncNow(context, allowNtfyFallback = false)
+                }
+                "automations" -> runCatching {
+                    if (com.openzeekr.app.carbridge.CarBridgeStore.get(context).current().syncRequested) {
+                        com.openzeekr.app.carbridge.CarBridgeSyncWorker.flushIfPendingOnCarAwake(context)
+                    }
+                }
+            }
+        }
+    }
     val attentionTabs = buildSet {
         if (update != null) add(Tab.SYSTEM)
         if (bridgeCfg.pendingSync) add(Tab.SMART)
@@ -326,8 +361,18 @@ fun AppRoot(deps: Deps) {
 
     Scaffold(
         topBar = {
-            val connText = when { bleReady && loggedIn -> stringResource(R.string.nav_conn_ble_cloud); bleReady -> stringResource(R.string.nav_conn_ble); loggedIn -> stringResource(R.string.nav_conn_cloud); else -> stringResource(R.string.nav_conn_offline) }
-            val connColor = when { bleReady -> Brand.good; loggedIn -> Brand.accent; else -> Brand.faint }
+            val connText = when {
+                carBtConnected -> stringResource(R.string.nav_conn_car_bt)
+                bleReady && loggedIn -> stringResource(R.string.nav_conn_ble_cloud)
+                bleReady -> stringResource(R.string.nav_conn_ble)
+                loggedIn -> stringResource(R.string.nav_conn_cloud)
+                else -> stringResource(R.string.nav_conn_offline)
+            }
+            val connColor = when {
+                carBtConnected || bleReady -> Brand.good
+                loggedIn -> Brand.accent
+                else -> Brand.faint
+            }
             val studio = Brand.isStudio
             val barColor = if (studio) Brand.bg else MaterialTheme.colorScheme.surface
             Row(

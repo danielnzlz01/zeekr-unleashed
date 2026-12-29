@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -56,8 +57,11 @@ import com.openzeekr.app.ui.StudioButton
 import com.openzeekr.app.ui.StudioButtonStyle
 import com.openzeekr.app.ui.StudioCard
 import com.openzeekr.app.ui.StudioCardTitle
+import com.openzeekr.app.ui.StudioChip
 import com.openzeekr.app.ui.StudioDivider
+import com.openzeekr.app.ui.StudioNavRow
 import com.openzeekr.app.ui.StudioPill
+import com.openzeekr.app.ui.StudioSheet
 import com.openzeekr.app.ui.StudioTextField
 import com.openzeekr.app.ui.UiCollapseStore
 import com.openzeekr.app.ui.theme.Brand
@@ -68,19 +72,27 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private enum class TripPlannerTab {
+    FROM_HERE,
+    ROUTES,
+    SEARCH,
+}
+
 /**
  * Smart Range & Trip Energy Estimator card (Studio & Classic, EN + ES):
- *  - Shows Realistic Remaining Range (City / Mixed / Highway 110) side-by-side with Car est.
- *  - Surfaces live Waze / Android Auto arrival SoC % adjusted for traffic (ETA vs km), drive mode,
- *    and frequent route history whenever navigation is active.
- *  - Provides quick Current Location -> Frequent Spot estimator, interactive Frequent Routes (A -> B),
- *    and collapsible Any-Destination estimator (OSRM + Open-Meteo elevation & weather, or
- *    Share directly from Google Maps).
+ *  - Compact dashboard card showing Realistic Remaining Range (Mixed / Highway 110) side-by-side
+ *    with Car est., interactive drive-mode / HVAC / traffic toggles, and a single "Plan a trip"
+ *    launcher into the wide two-column Trip Energy Planner sheet.
+ *  - Trip Energy Planner sheet organizes From Here spots, Frequent Routes (A -> B), Any-Destination
+ *    Search (or Share from Google Maps), Arrival SoC breakdown, Frequent Spots manager, and
+ *    on-device model calibration cleanly without bloating the Trackers screen.
  */
 @Composable
 fun RangePredictorSection(
     deps: Deps,
     modifier: Modifier = Modifier,
+    initialPlannerOpen: Boolean = false,
+    renderPlannerInline: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -108,6 +120,8 @@ fun RangePredictorSection(
 
     var spotsRevision by remember { mutableStateOf(0) }
     var editingSpot by remember { mutableStateOf<DiscoveredPlace?>(null) }
+    var showPlannerSheet by remember { mutableStateOf(initialPlannerOpen) }
+    var plannerTab by remember { mutableStateOf(TripPlannerTab.FROM_HERE) }
 
     val model = remember(logsState.trips, battKwh) {
         PersonalEnergyModel.fit(logsState.trips, battKwh)
@@ -284,11 +298,12 @@ fun RangePredictorSection(
         }
     }
 
-    // Consume shared Google Maps pin/link from Share Sheet
+    // Consume shared Google Maps pin/link from Share Sheet -> open planner directly on Search tab
     LaunchedEffect(pendingShare?.token) {
         val req = pendingShare ?: return@LaunchedEffect
         destQuery = RouteEnergyClient.extractSearchQuery(req.queryText).ifBlank { req.queryText }
-        UiCollapseStore.get(ctx).setExpanded(UiCollapseStore.KEY_TRACK_RANGE_ESTIMATOR, true)
+        plannerTab = TripPlannerTab.SEARCH
+        showPlannerSheet = true
         TripEstimateDeepLink.consume(req.token)
         runCustomLookup(req.queryText)
     }
@@ -315,38 +330,11 @@ fun RangePredictorSection(
         ModelConfidence.PERSONALIZED -> Brand.good
     }
 
-    val body: @Composable () -> Unit = {
-        // 1) Realistic Remaining Range Strip vs Car Guess-O-Meter
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            RangeKpiTile(
-                label = stringResource(R.string.range_pred_car_est),
-                value = carRangeKm?.let { "$it km" } ?: "—",
-                sub = "$curSoc%",
-                tint = Brand.muted,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            RangeKpiTile(
-                label = stringResource(R.string.range_pred_real_mixed),
-                value = "${rangeEst.mixedKm} km",
-                sub = "${rangeEst.mixedWhPerKm} Wh/km",
-                tint = Brand.good,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            RangeKpiTile(
-                label = stringResource(R.string.range_pred_real_hwy),
-                value = "${rangeEst.highwayKm} km",
-                sub = "${rangeEst.highwayWhPerKm} Wh/km",
-                tint = Brand.accent,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-        }
+    val routablePlaces = remember(places) {
+        places.filter { FrequentPlacesEngine.isValidCoord(it.lat, it.lon) }
+    }
 
-        // 3) Interactive What-If Chips — grouped cleanly (Drive Mode row + Conditions row)
+    val whatIfControls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -383,397 +371,564 @@ fun RangePredictorSection(
                 )
             }
         }
+    }
 
-        // 3b) Current location -> Frequent Spot X quick estimator
-        val routablePlaces = remember(places) {
-            places.filter { FrequentPlacesEngine.isValidCoord(it.lat, it.lon) }
-        }
-        if (routablePlaces.isNotEmpty()) {
-            if (Brand.isStudio) StudioDivider()
-            val originTitle = currentPlace?.let {
-                stringResource(R.string.range_pred_from_place_title_fmt, it.label)
-            } ?: stringResource(R.string.range_pred_from_current_title)
-            Text(
-                text = originTitle,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Brand.text,
-            )
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                routablePlaces.take(8).forEach { place ->
-                    val isHere = currentPlace?.id == place.id
-                    val chipLabel = if (isHere) {
-                        stringResource(R.string.range_pred_spot_here_fmt, place.label)
-                    } else {
-                        place.label
-                    }
-                    FilterPillChip(
-                        label = chipLabel,
-                        selected = !isHere && selectedSpotId == place.id,
-                        activeColor = Brand.good,
-                        enabled = !isHere,
-                        onClick = {
-                            if (selectedSpotId == place.id && !spotRouteLoading) {
-                                selectedSpotId = null
-                                spotRouteProfile = null
-                                spotRouteError = null
-                            } else {
-                                runSpotLookup(place)
-                            }
-                        },
-                    )
-                }
-            }
-            if (spotRouteLoading) {
-                Text(
-                    text = stringResource(R.string.range_pred_custom_loading),
-                    fontSize = 11.5.sp,
-                    color = Brand.muted,
-                )
-            }
-            spotRouteError?.let { err ->
-                Text(err, fontSize = 11.5.sp, color = Brand.crit)
-            }
-            spotRouteProfile?.let { sp ->
-                val activeDestSpot = routablePlaces.firstOrNull { it.id == selectedSpotId }
-                val matchingHist = remember(routes, currentPlace?.id, activeDestSpot?.id) {
-                    if (currentPlace != null && activeDestSpot != null) {
-                        routes.firstOrNull { it.originId == currentPlace.id && it.destId == activeDestSpot.id }
-                    } else {
-                        null
-                    }
-                }
-                val spotPred = remember(model, sp, matchingHist, curSoc, simMode, simHvacOn, simHeavyTraffic, battKwh) {
-                    model.predictTrip(
-                        TripQuery(
-                            distKm = sp.distKm,
-                            durationSec = sp.durationSec,
-                            elevGainM = sp.elevGainM,
-                            elevLossM = sp.elevLossM,
-                            ambientTempC = sp.ambientTempC,
-                            hvacOn = simHvacOn,
-                            hvacSetTempC = model.usualSettings.hvacSetTempC,
-                            driveMode = simMode,
-                            batteryCapacityKwh = battKwh,
-                            currentSocPct = curSoc,
-                            historicalRouteKwh = matchingHist?.avgKwh,
-                            historicalRouteSamples = matchingHist?.tripCount ?: 0,
-                            trafficOverrideHeavy = simHeavyTraffic,
-                        ),
-                    )
-                }
-                val fromLabel = currentPlace?.label ?: stringResource(R.string.range_pred_current_loc_short)
-                PredictionResultBox(
-                    title = "$fromLabel → ${sp.destName}",
-                    meta = stringResource(
-                        R.string.range_pred_route_meta_fmt,
-                        sp.distKm,
-                        (sp.durationSec / 60L).toInt().coerceAtLeast(1),
-                        sp.elevGainM.roundToInt(),
-                        sp.elevLossM.roundToInt(),
-                        sp.ambientTempC,
-                    ),
-                    pred = spotPred,
-                    onOpenInMaps = {
-                        com.openzeekr.app.ui.openCarInGoogleMaps(ctx, sp.destLat, sp.destLon, sp.destName)
-                    },
-                )
-            }
-        }
-
-        // 4) Frequent A -> B Route Quick Estimator
-        if (routes.isNotEmpty()) {
-            if (Brand.isStudio) StudioDivider()
-            Text(
-                text = stringResource(R.string.range_pred_freq_title),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Brand.text,
-            )
-            val safeIdx = selectedRouteIdx.coerceIn(0, routes.lastIndex)
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                routes.take(6).forEachIndexed { idx, r ->
-                    FilterPillChip(
-                        label = "${r.originLabel} → ${r.destLabel} (${r.tripCount})",
-                        selected = idx == safeIdx,
+    val plannerBody: @Composable () -> Unit = {
+        val leftSelectorCard: @Composable () -> Unit = {
+            StudioCard(spacing = 12.dp) {
+                // Segmented tab chips: From Here | Routes | Search
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StudioChip(
+                        label = stringResource(R.string.range_pred_tab_here),
+                        selected = plannerTab == TripPlannerTab.FROM_HERE,
                         activeColor = Brand.accent,
-                        onClick = { selectedRouteIdx = idx },
+                        onClick = { plannerTab = TripPlannerTab.FROM_HERE },
+                    )
+                    StudioChip(
+                        label = stringResource(R.string.range_pred_tab_routes),
+                        selected = plannerTab == TripPlannerTab.ROUTES,
+                        activeColor = Brand.accent,
+                        onClick = { plannerTab = TripPlannerTab.ROUTES },
+                    )
+                    StudioChip(
+                        label = stringResource(R.string.range_pred_tab_search),
+                        selected = plannerTab == TripPlannerTab.SEARCH,
+                        activeColor = Brand.accent,
+                        onClick = { plannerTab = TripPlannerTab.SEARCH },
                     )
                 }
-            }
-            val activeRoute = routes[safeIdx]
-            val routePred = remember(model, activeRoute, curSoc, curTempC, simMode, simHvacOn, simHeavyTraffic, battKwh) {
-                model.predictTrip(
-                    TripQuery(
-                        distKm = activeRoute.avgDistKm,
-                        durationSec = activeRoute.avgDurationMin * 60L,
-                        elevGainM = activeRoute.avgElevGainM,
-                        elevLossM = activeRoute.avgElevLossM,
-                        ambientTempC = curTempC,
-                        hvacOn = simHvacOn,
-                        hvacSetTempC = model.usualSettings.hvacSetTempC,
-                        driveMode = simMode,
-                        batteryCapacityKwh = battKwh,
-                        currentSocPct = curSoc,
-                        historicalRouteKwh = activeRoute.avgKwh,
-                        historicalRouteSamples = activeRoute.tripCount,
-                        trafficOverrideHeavy = simHeavyTraffic,
-                    ),
-                )
-            }
-            PredictionResultBox(
-                title = "${activeRoute.originLabel} → ${activeRoute.destLabel}",
-                meta = stringResource(
-                    R.string.range_pred_route_meta_fmt,
-                    activeRoute.avgDistKm,
-                    activeRoute.avgDurationMin,
-                    activeRoute.avgElevGainM.roundToInt(),
-                    activeRoute.avgElevLossM.roundToInt(),
-                    curTempC,
-                ),
-                pred = routePred,
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.range_pred_freq_empty),
-                fontSize = 11.5.sp,
-                color = Brand.muted,
-                lineHeight = 15.5.sp,
-            )
-        }
-
-        // 5) Collapsible Any-Destination Estimator (Search or Share from Google Maps)
-        PersistentCollapsibleDrawer(
-            storageKey = UiCollapseStore.KEY_TRACK_RANGE_ESTIMATOR,
-            title = stringResource(R.string.range_pred_custom_drawer_title),
-            summary = customRoute?.let { "${it.destName} · ${String.format(Locale.US, "%.1f km", it.distKm)}" }
-                ?: stringResource(R.string.range_pred_custom_drawer_summary),
-            defaultExpanded = false,
-        ) {
-            if (Brand.isStudio) {
-                StudioTextField(
-                    value = destQuery,
-                    onValueChange = { destQuery = it },
-                    label = stringResource(R.string.range_pred_custom_hint),
-                )
-                StudioButton(
-                    text = if (lookingUp) stringResource(R.string.range_pred_custom_loading) else stringResource(R.string.range_pred_custom_btn),
-                    modifier = Modifier.fillMaxWidth(),
-                    style = StudioButtonStyle.Primary,
-                    enabled = destQuery.isNotBlank() && !lookingUp,
-                    busy = lookingUp,
-                    onClick = { runCustomLookup(destQuery) },
-                )
-            } else {
-                OutlinedTextField(
-                    value = destQuery,
-                    onValueChange = { destQuery = it },
-                    label = { Text(stringResource(R.string.range_pred_custom_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                GhostButton(
-                    text = if (lookingUp) stringResource(R.string.range_pred_custom_loading) else stringResource(R.string.range_pred_custom_btn),
-                    modifier = Modifier.fillMaxWidth(),
-                    tint = Brand.accent,
-                    enabled = destQuery.isNotBlank() && !lookingUp,
-                    onClick = { runCustomLookup(destQuery) },
-                )
-            }
-            lookupError?.let { err ->
-                Text(err, fontSize = 11.5.sp, color = Brand.crit)
-            }
-            customRoute?.let { cr ->
-                val customPred = remember(model, cr, curSoc, simMode, simHvacOn, simHeavyTraffic, battKwh) {
-                    model.predictTrip(
-                        TripQuery(
-                            distKm = cr.distKm,
-                            durationSec = cr.durationSec,
-                            elevGainM = cr.elevGainM,
-                            elevLossM = cr.elevLossM,
-                            ambientTempC = cr.ambientTempC,
-                            hvacOn = simHvacOn,
-                            hvacSetTempC = model.usualSettings.hvacSetTempC,
-                            driveMode = simMode,
-                            batteryCapacityKwh = battKwh,
-                            currentSocPct = curSoc,
-                            trafficOverrideHeavy = simHeavyTraffic,
-                        ),
-                    )
-                }
-                PredictionResultBox(
-                    title = cr.destName,
-                    meta = stringResource(
-                        R.string.range_pred_route_meta_fmt,
-                        cr.distKm,
-                        (cr.durationSec / 60L).toInt().coerceAtLeast(1),
-                        cr.elevGainM.roundToInt(),
-                        cr.elevLossM.roundToInt(),
-                        cr.ambientTempC,
-                    ),
-                    pred = customPred,
-                    onOpenInMaps = {
-                        com.openzeekr.app.ui.openCarInGoogleMaps(ctx, cr.destLat, cr.destLon, cr.destName)
-                    },
-                )
-            }
-        }
-
-        // 5b) Collapsible Frequent Spots Manager (rename, resize 100m-1500m, or hide without deleting trips)
-        if (places.isNotEmpty() || hiddenSpots.isNotEmpty()) {
-            PersistentCollapsibleDrawer(
-                storageKey = UiCollapseStore.KEY_TRACK_FREQ_SPOTS,
-                title = stringResource(R.string.range_pred_spots_drawer_title),
-                summary = stringResource(R.string.range_pred_spots_drawer_summary, places.size),
-                defaultExpanded = false,
-                summaryColor = Brand.muted,
-            ) {
-                Text(
-                    text = stringResource(R.string.range_pred_spots_hint),
-                    fontSize = 11.sp,
-                    color = Brand.muted,
-                    lineHeight = 15.sp,
-                )
-                places.forEach { place ->
-                    val shape = RoundedCornerShape(10.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(shape)
-                            .background(Brand.surface2)
-                            .border(0.7.dp, Brand.cardBorder, shape)
-                            .clickable { editingSpot = place }
-                            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                StudioDivider()
+                when (plannerTab) {
+                    TripPlannerTab.FROM_HERE -> {
+                        if (routablePlaces.isNotEmpty()) {
+                            val originTitle = currentPlace?.let {
+                                stringResource(R.string.range_pred_from_place_title_fmt, it.label)
+                            } ?: stringResource(R.string.range_pred_from_current_title)
                             Text(
-                                text = place.label,
+                                text = originTitle,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Brand.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = stringResource(
-                                    R.string.range_pred_spot_meta_fmt,
-                                    place.visitCount,
-                                    place.radiusMeters.roundToInt(),
-                                ),
-                                fontSize = 11.sp,
-                                color = Brand.muted,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.range_pred_spot_edit_btn),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand.accent,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    FrequentPlacesEngine.hideSpot(ctx, place)
-                                    if (selectedSpotId == place.id) {
-                                        selectedSpotId = null
-                                        spotRouteProfile = null
-                                        spotRouteError = null
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                routablePlaces.take(8).forEach { place ->
+                                    val isHere = currentPlace?.id == place.id
+                                    val chipLabel = if (isHere) {
+                                        stringResource(R.string.range_pred_spot_here_fmt, place.label)
+                                    } else {
+                                        place.label
                                     }
-                                    spotsRevision++
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.range_pred_spot_hide_cd),
-                                tint = Brand.muted,
-                                modifier = Modifier.size(16.dp),
+                                    FilterPillChip(
+                                        label = chipLabel,
+                                        selected = !isHere && selectedSpotId == place.id,
+                                        activeColor = Brand.good,
+                                        enabled = !isHere,
+                                        onClick = {
+                                            if (selectedSpotId == place.id && !spotRouteLoading) {
+                                                selectedSpotId = null
+                                                spotRouteProfile = null
+                                                spotRouteError = null
+                                            } else {
+                                                runSpotLookup(place)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            if (spotRouteLoading) {
+                                Text(
+                                    text = stringResource(R.string.range_pred_custom_loading),
+                                    fontSize = 11.5.sp,
+                                    color = Brand.muted,
+                                )
+                            }
+                            spotRouteError?.let { err ->
+                                Text(err, fontSize = 11.5.sp, color = Brand.crit)
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.range_pred_freq_empty),
+                                fontSize = 12.sp,
+                                color = Brand.muted,
+                                lineHeight = 16.sp,
                             )
                         }
                     }
-                }
-                if (hiddenSpots.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.range_pred_spots_hidden_count_fmt, hiddenSpots.size),
-                            fontSize = 11.sp,
-                            color = Brand.muted,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = stringResource(R.string.range_pred_spots_restore_btn),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand.accent,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    FrequentPlacesEngine.restoreAllHiddenSpots(ctx)
-                                    spotsRevision++
+
+                    TripPlannerTab.ROUTES -> {
+                        if (routes.isNotEmpty()) {
+                            val safeIdx = selectedRouteIdx.coerceIn(0, routes.lastIndex)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                routes.take(6).forEachIndexed { idx, r ->
+                                    FilterPillChip(
+                                        label = "${r.originLabel} → ${r.destLabel} (${r.tripCount})",
+                                        selected = idx == safeIdx,
+                                        activeColor = Brand.accent,
+                                        onClick = { selectedRouteIdx = idx },
+                                    )
                                 }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.range_pred_freq_empty),
+                                fontSize = 12.sp,
+                                color = Brand.muted,
+                                lineHeight = 16.sp,
+                            )
+                        }
+                    }
+
+                    TripPlannerTab.SEARCH -> {
+                        StudioTextField(
+                            value = destQuery,
+                            onValueChange = { destQuery = it },
+                            label = stringResource(R.string.range_pred_custom_hint),
                         )
+                        StudioButton(
+                            text = if (lookingUp) stringResource(R.string.range_pred_custom_loading) else stringResource(R.string.range_pred_custom_btn),
+                            modifier = Modifier.fillMaxWidth(),
+                            style = StudioButtonStyle.Primary,
+                            enabled = destQuery.isNotBlank() && !lookingUp,
+                            busy = lookingUp,
+                            onClick = { runCustomLookup(destQuery) },
+                        )
+                        lookupError?.let { err ->
+                            Text(err, fontSize = 11.5.sp, color = Brand.crit)
+                        }
                     }
                 }
             }
         }
 
-        // 6) Collapsible On-Device Model Calibration Details
-        val usualAcStr = stringResource(if (model.usualSettings.hvacOn) R.string.range_pred_ac_on else R.string.range_pred_ac_off)
-        val modelSummary = stringResource(
-            R.string.range_pred_model_summary_fmt,
-            model.trainedObservations,
-            model.trainedKm,
-            model.usualSettings.driveMode.replaceFirstChar { it.uppercase() },
-            usualAcStr,
+        val leftWhatIfCard: @Composable () -> Unit = {
+            StudioCard(spacing = 10.dp) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    RangeKpiTile(
+                        label = stringResource(R.string.range_pred_car_est),
+                        value = carRangeKm?.let { "$it km" } ?: "—",
+                        sub = "$curSoc%",
+                        tint = Brand.muted,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    RangeKpiTile(
+                        label = stringResource(R.string.range_pred_real_mixed),
+                        value = "${rangeEst.mixedKm} km",
+                        sub = "${rangeEst.mixedWhPerKm} Wh/km",
+                        tint = Brand.good,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    RangeKpiTile(
+                        label = stringResource(R.string.range_pred_real_hwy),
+                        value = "${rangeEst.highwayKm} km",
+                        sub = "${rangeEst.highwayWhPerKm} Wh/km",
+                        tint = Brand.accent,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+                whatIfControls()
+            }
+        }
+
+        val rightResultCard: @Composable () -> Unit = {
+            StudioCard(spacing = 10.dp) {
+                when (plannerTab) {
+                    TripPlannerTab.FROM_HERE -> {
+                        val sp = spotRouteProfile
+                        if (sp != null) {
+                            val activeDestSpot = routablePlaces.firstOrNull { it.id == selectedSpotId }
+                            val matchingHist = remember(routes, currentPlace?.id, activeDestSpot?.id) {
+                                if (currentPlace != null && activeDestSpot != null) {
+                                    routes.firstOrNull { it.originId == currentPlace.id && it.destId == activeDestSpot.id }
+                                } else {
+                                    null
+                                }
+                            }
+                            val spotPred = remember(model, sp, matchingHist, curSoc, simMode, simHvacOn, simHeavyTraffic, battKwh) {
+                                model.predictTrip(
+                                    TripQuery(
+                                        distKm = sp.distKm,
+                                        durationSec = sp.durationSec,
+                                        elevGainM = sp.elevGainM,
+                                        elevLossM = sp.elevLossM,
+                                        ambientTempC = sp.ambientTempC,
+                                        hvacOn = simHvacOn,
+                                        hvacSetTempC = model.usualSettings.hvacSetTempC,
+                                        driveMode = simMode,
+                                        batteryCapacityKwh = battKwh,
+                                        currentSocPct = curSoc,
+                                        historicalRouteKwh = matchingHist?.avgKwh,
+                                        historicalRouteSamples = matchingHist?.tripCount ?: 0,
+                                        trafficOverrideHeavy = simHeavyTraffic,
+                                    ),
+                                )
+                            }
+                            val fromLabel = currentPlace?.label ?: stringResource(R.string.range_pred_current_loc_short)
+                            PredictionResultBox(
+                                title = "$fromLabel → ${sp.destName}",
+                                meta = stringResource(
+                                    R.string.range_pred_route_meta_fmt,
+                                    sp.distKm,
+                                    (sp.durationSec / 60L).toInt().coerceAtLeast(1),
+                                    sp.elevGainM.roundToInt(),
+                                    sp.elevLossM.roundToInt(),
+                                    sp.ambientTempC,
+                                ),
+                                pred = spotPred,
+                                onOpenInMaps = {
+                                    com.openzeekr.app.ui.openCarInGoogleMaps(ctx, sp.destLat, sp.destLon, sp.destName)
+                                },
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.range_pred_select_dest_hint),
+                                fontSize = 12.5.sp,
+                                color = Brand.muted,
+                                lineHeight = 17.sp,
+                            )
+                        }
+                    }
+
+                    TripPlannerTab.ROUTES -> {
+                        if (routes.isNotEmpty()) {
+                            val safeIdx = selectedRouteIdx.coerceIn(0, routes.lastIndex)
+                            val activeRoute = routes[safeIdx]
+                            val routePred = remember(model, activeRoute, curSoc, curTempC, simMode, simHvacOn, simHeavyTraffic, battKwh) {
+                                model.predictTrip(
+                                    TripQuery(
+                                        distKm = activeRoute.avgDistKm,
+                                        durationSec = activeRoute.avgDurationMin * 60L,
+                                        elevGainM = activeRoute.avgElevGainM,
+                                        elevLossM = activeRoute.avgElevLossM,
+                                        ambientTempC = curTempC,
+                                        hvacOn = simHvacOn,
+                                        hvacSetTempC = model.usualSettings.hvacSetTempC,
+                                        driveMode = simMode,
+                                        batteryCapacityKwh = battKwh,
+                                        currentSocPct = curSoc,
+                                        historicalRouteKwh = activeRoute.avgKwh,
+                                        historicalRouteSamples = activeRoute.tripCount,
+                                        trafficOverrideHeavy = simHeavyTraffic,
+                                    ),
+                                )
+                            }
+                            PredictionResultBox(
+                                title = "${activeRoute.originLabel} → ${activeRoute.destLabel}",
+                                meta = stringResource(
+                                    R.string.range_pred_route_meta_fmt,
+                                    activeRoute.avgDistKm,
+                                    activeRoute.avgDurationMin,
+                                    activeRoute.avgElevGainM.roundToInt(),
+                                    activeRoute.avgElevLossM.roundToInt(),
+                                    curTempC,
+                                ),
+                                pred = routePred,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.range_pred_freq_empty),
+                                fontSize = 12.5.sp,
+                                color = Brand.muted,
+                                lineHeight = 17.sp,
+                            )
+                        }
+                    }
+
+                    TripPlannerTab.SEARCH -> {
+                        val cr = customRoute
+                        if (cr != null) {
+                            val customPred = remember(model, cr, curSoc, simMode, simHvacOn, simHeavyTraffic, battKwh) {
+                                model.predictTrip(
+                                    TripQuery(
+                                        distKm = cr.distKm,
+                                        durationSec = cr.durationSec,
+                                        elevGainM = cr.elevGainM,
+                                        elevLossM = cr.elevLossM,
+                                        ambientTempC = cr.ambientTempC,
+                                        hvacOn = simHvacOn,
+                                        hvacSetTempC = model.usualSettings.hvacSetTempC,
+                                        driveMode = simMode,
+                                        batteryCapacityKwh = battKwh,
+                                        currentSocPct = curSoc,
+                                        trafficOverrideHeavy = simHeavyTraffic,
+                                    ),
+                                )
+                            }
+                            PredictionResultBox(
+                                title = cr.destName,
+                                meta = stringResource(
+                                    R.string.range_pred_route_meta_fmt,
+                                    cr.distKm,
+                                    (cr.durationSec / 60L).toInt().coerceAtLeast(1),
+                                    cr.elevGainM.roundToInt(),
+                                    cr.elevLossM.roundToInt(),
+                                    cr.ambientTempC,
+                                ),
+                                pred = customPred,
+                                onOpenInMaps = {
+                                    com.openzeekr.app.ui.openCarInGoogleMaps(ctx, cr.destLat, cr.destLon, cr.destName)
+                                },
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.range_pred_select_dest_hint),
+                                fontSize = 12.5.sp,
+                                color = Brand.muted,
+                                lineHeight = 17.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val rightModelSpotsCard: @Composable () -> Unit = {
+            StudioCard(spacing = 10.dp) {
+                StudioCardTitle(stringResource(R.string.range_pred_model_spots_title))
+                if (places.isNotEmpty() || hiddenSpots.isNotEmpty()) {
+                    PersistentCollapsibleDrawer(
+                        storageKey = UiCollapseStore.KEY_TRACK_FREQ_SPOTS,
+                        title = stringResource(R.string.range_pred_spots_drawer_title),
+                        summary = stringResource(R.string.range_pred_spots_drawer_summary, places.size),
+                        defaultExpanded = false,
+                        summaryColor = Brand.muted,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.range_pred_spots_hint),
+                            fontSize = 11.sp,
+                            color = Brand.muted,
+                            lineHeight = 15.sp,
+                        )
+                        places.forEach { place ->
+                            val shape = RoundedCornerShape(10.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shape)
+                                    .background(Brand.surface2)
+                                    .border(0.7.dp, Brand.cardBorder, shape)
+                                    .clickable { editingSpot = place }
+                                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = place.label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Brand.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.range_pred_spot_meta_fmt,
+                                            place.visitCount,
+                                            place.radiusMeters.roundToInt(),
+                                        ),
+                                        fontSize = 11.sp,
+                                        color = Brand.muted,
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.range_pred_spot_edit_btn),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Brand.accent,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            FrequentPlacesEngine.hideSpot(ctx, place)
+                                            if (selectedSpotId == place.id) {
+                                                selectedSpotId = null
+                                                spotRouteProfile = null
+                                                spotRouteError = null
+                                            }
+                                            spotsRevision++
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.range_pred_spot_hide_cd),
+                                        tint = Brand.muted,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (hiddenSpots.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.range_pred_spots_hidden_count_fmt, hiddenSpots.size),
+                                    fontSize = 11.sp,
+                                    color = Brand.muted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = stringResource(R.string.range_pred_spots_restore_btn),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Brand.accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            FrequentPlacesEngine.restoreAllHiddenSpots(ctx)
+                                            spotsRevision++
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val usualAcStr = stringResource(if (model.usualSettings.hvacOn) R.string.range_pred_ac_on else R.string.range_pred_ac_off)
+                val modelSummary = stringResource(
+                    R.string.range_pred_model_summary_fmt,
+                    model.trainedObservations,
+                    model.trainedKm,
+                    model.usualSettings.driveMode.replaceFirstChar { it.uppercase() },
+                    usualAcStr,
+                )
+                PersistentCollapsibleDrawer(
+                    storageKey = UiCollapseStore.KEY_TRACK_RANGE_MODEL,
+                    title = stringResource(R.string.range_pred_model_drawer_title),
+                    summary = modelSummary,
+                    defaultExpanded = false,
+                    summaryColor = Brand.muted,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.range_pred_model_weights_fmt,
+                            (model.weights[PersonalEnergyModel.IDX_BASE] * 1000.0).roundToInt(),
+                            (model.weights[PersonalEnergyModel.IDX_AERO] * 1000.0).roundToInt(),
+                            model.weights[PersonalEnergyModel.IDX_CLIMB],
+                            model.weights[PersonalEnergyModel.IDX_DESCENT],
+                            model.weights[PersonalEnergyModel.IDX_HVAC],
+                            (model.weights[PersonalEnergyModel.IDX_SPORT] * 1000.0).roundToInt(),
+                        ),
+                        fontSize = 11.5.sp,
+                        color = Brand.muted,
+                        lineHeight = 16.sp,
+                    )
+                    Text(
+                        text = "${stringResource(R.string.range_pred_real_city)}: ${rangeEst.cityKm} km (${rangeEst.cityWhPerKm} Wh/km)",
+                        fontSize = 11.5.sp,
+                        color = Brand.text,
+                    )
+                }
+            }
+        }
+
+        com.openzeekr.app.foldable.AdaptiveTwoColumns(
+            left = listOf(leftSelectorCard, leftWhatIfCard),
+            right = listOf(rightResultCard, rightModelSpotsCard),
+            spacing = 12.dp,
         )
-        PersistentCollapsibleDrawer(
-            storageKey = UiCollapseStore.KEY_TRACK_RANGE_MODEL,
-            title = stringResource(R.string.range_pred_model_drawer_title),
-            summary = modelSummary,
-            defaultExpanded = false,
-            summaryColor = Brand.muted,
+    }
+
+    // Compact inline dashboard card (keeps Trackers clean & balanced beside Charging + Trips)
+    val compactBody: @Composable () -> Unit = {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = stringResource(
-                    R.string.range_pred_model_weights_fmt,
-                    (model.weights[PersonalEnergyModel.IDX_BASE] * 1000.0).roundToInt(),
-                    (model.weights[PersonalEnergyModel.IDX_AERO] * 1000.0).roundToInt(),
-                    model.weights[PersonalEnergyModel.IDX_CLIMB],
-                    model.weights[PersonalEnergyModel.IDX_DESCENT],
-                    model.weights[PersonalEnergyModel.IDX_HVAC],
-                    (model.weights[PersonalEnergyModel.IDX_SPORT] * 1000.0).roundToInt(),
-                ),
-                fontSize = 11.5.sp,
-                color = Brand.muted,
-                lineHeight = 16.sp,
+            RangeKpiTile(
+                label = stringResource(R.string.range_pred_car_est),
+                value = carRangeKm?.let { "$it km" } ?: "—",
+                sub = "$curSoc%",
+                tint = Brand.muted,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
-            Text(
-                text = "${stringResource(R.string.range_pred_real_city)}: ${rangeEst.cityKm} km (${rangeEst.cityWhPerKm} Wh/km)",
-                fontSize = 11.5.sp,
-                color = Brand.text,
+            RangeKpiTile(
+                label = stringResource(R.string.range_pred_real_mixed),
+                value = "${rangeEst.mixedKm} km",
+                sub = "${rangeEst.mixedWhPerKm} Wh/km",
+                tint = Brand.good,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            RangeKpiTile(
+                label = stringResource(R.string.range_pred_real_hwy),
+                value = "${rangeEst.highwayKm} km",
+                sub = "${rangeEst.highwayWhPerKm} Wh/km",
+                tint = Brand.accent,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
+
+        whatIfControls()
+
+        if (Brand.isStudio) {
+            val rowShape = RoundedCornerShape(16.dp)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .background(Brand.surface2)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                StudioNavRow(
+                    title = stringResource(R.string.range_pred_plan_trip_btn),
+                    subtitle = stringResource(R.string.range_pred_plan_trip_sub),
+                    icon = Icons.Filled.Route,
+                    value = if (places.isNotEmpty()) "${places.size}" else null,
+                    valueColor = Brand.accent,
+                    onClick = { showPlannerSheet = true },
+                )
+            }
+        } else {
+            GhostButton(
+                text = stringResource(R.string.range_pred_plan_trip_btn),
+                modifier = Modifier.fillMaxWidth(),
+                tint = Brand.accent,
+                onClick = { showPlannerSheet = true },
+            )
+        }
+    }
+
+    if (renderPlannerInline) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .background(Brand.bg)
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            com.openzeekr.app.ui.StudioSheetHeader(
+                title = stringResource(R.string.range_pred_sheet_title),
+                subtitle = stringResource(R.string.range_predictor_sub_short),
+                trailing = { StudioPill(pillLabel, pillColor) },
+            )
+            plannerBody()
+        }
+        return
     }
 
     if (Brand.isStudio) {
@@ -784,7 +939,7 @@ fun RangePredictorSection(
             ) {
                 StudioPill(pillLabel, pillColor)
             }
-            body()
+            compactBody()
         }
     } else {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -797,8 +952,20 @@ fun RangePredictorSection(
                 Text(pillLabel, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = pillColor)
             }
             CockpitCard {
-                body()
+                compactBody()
             }
+        }
+    }
+
+    if (showPlannerSheet) {
+        StudioSheet(
+            onDismiss = { showPlannerSheet = false },
+            title = stringResource(R.string.range_pred_sheet_title),
+            subtitle = stringResource(R.string.range_predictor_sub_short),
+            trailing = { StudioPill(pillLabel, pillColor) },
+            wide = true,
+        ) {
+            plannerBody()
         }
     }
 

@@ -82,10 +82,10 @@ fun AutomationsScreen(
         com.openzeekr.app.foldable.AdaptiveTwoColumns(
             left = listOf(
                 { SmartReadyToDriveSection(snackbar = snackbar) },
+                { CabinOverheatSection(deps, snackbar) },
             ),
             right = listOf(
                 { AutoSunshadeSection(deps, snackbar) },
-                { CabinOverheatSection(deps, snackbar) },
             ),
             spacing = gridSpacing,
         )

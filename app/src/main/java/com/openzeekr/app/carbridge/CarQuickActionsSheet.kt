@@ -25,15 +25,18 @@ import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openzeekr.app.R
+import com.openzeekr.app.ui.StudioButton
+import com.openzeekr.app.ui.StudioButtonStyle
 import com.openzeekr.app.ui.StudioCard
 import com.openzeekr.app.ui.StudioCardTitle
 import com.openzeekr.app.ui.StudioIconDot
@@ -67,12 +72,50 @@ private data class QuickActionItem(
     val labelRes: Int,
     val tint: Color,
     val icon: ImageVector,
+    val requiresConfirm: Boolean = false,
+)
+
+private fun quickActionGroups(): QuadGroups {
+    val doors = listOf(
+        QuickActionItem("open_driver_door", R.string.car_qa_door_driver, Brand.energy, Icons.Filled.MeetingRoom, requiresConfirm = true),
+        QuickActionItem("open_passenger_door", R.string.car_qa_door_passenger, Brand.energy, Icons.Filled.MeetingRoom, requiresConfirm = true),
+        QuickActionItem("open_rear_left_door", R.string.car_qa_door_rear_l, Brand.energy, Icons.Filled.MeetingRoom, requiresConfirm = true),
+        QuickActionItem("open_rear_right_door", R.string.car_qa_door_rear_r, Brand.energy, Icons.Filled.MeetingRoom, requiresConfirm = true),
+    )
+    val closeDoors = QuickActionItem("close_doors", R.string.car_qa_close_doors, Brand.good, Icons.Filled.Lock)
+    val modes = listOf(
+        QuickActionItem("camp_toggle", R.string.car_qa_camp, Brand.accent, Icons.Filled.NightsStay),
+        QuickActionItem("park_comfort_toggle", R.string.car_qa_park_comfort, Brand.accent, Icons.Filled.LocalParking),
+        QuickActionItem("theater_toggle", R.string.car_qa_theater, Brand.accent, Icons.Filled.Theaters),
+        QuickActionItem("smart_comfort", R.string.car_qa_smart_comfort, Brand.good, Icons.Filled.AutoAwesome),
+    )
+    val exterior = listOf(
+        QuickActionItem("mirror_fold", R.string.car_qa_mirror_fold, Brand.accent, Icons.Filled.Flip),
+        QuickActionItem("charge_port", R.string.car_qa_charge_port, Brand.energy, Icons.Filled.EvStation),
+    )
+    val climateSeats = listOf(
+        QuickActionItem("defrost_front", R.string.car_qa_defrost_front, Brand.energy, Icons.Filled.AcUnit),
+        QuickActionItem("defrost_rear", R.string.car_qa_defrost_rear, Brand.energy, Icons.Filled.Whatshot),
+        QuickActionItem("recirc_toggle", R.string.car_qa_recirc_toggle, Brand.good, Icons.Filled.Sync),
+        QuickActionItem("massage_driver", R.string.car_qa_massage_driver, Brand.accent, Icons.Filled.AirlineSeatReclineExtra),
+        QuickActionItem("massage_passenger", R.string.car_qa_massage_passenger, Brand.accent, Icons.Filled.AirlineSeatReclineExtra),
+    )
+    return QuadGroups(doors, closeDoors, modes, exterior, climateSeats)
+}
+
+private data class QuadGroups(
+    val doors: List<QuickActionItem>,
+    val closeDoors: QuickActionItem,
+    val modes: List<QuickActionItem>,
+    val exterior: List<QuickActionItem>,
+    val climateSeats: List<QuickActionItem>,
 )
 
 /**
  * Local-first Quick Car Actions bottom sheet backed by `zeekr-shortcut-car`'s ECARX APIs
- * (Classic BT RFCOMM first, automatic `ntfy` fallback). Cleanly grouped into Modes, Exterior,
- * and Climate & Seats so both Studio and Classic users stay 1 tap away from car-native toggles.
+ * (Classic BT RFCOMM first, automatic `ntfy` fallback). Cleanly grouped into Power Doors,
+ * Exterior, Modes, and Climate & Seats so both Studio and Classic users stay 1 tap away from
+ * car-native toggles (with safety confirmation before opening motorized doors remotely).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,27 +127,11 @@ fun CarQuickActionsSheet(
     val scope = rememberCoroutineScope()
     var runningKey by remember { mutableStateOf<String?>(null) }
     var lastMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var pendingConfirm by remember { mutableStateOf<QuickActionItem?>(null) }
 
-    val modes = listOf(
-        QuickActionItem("camp_toggle", R.string.car_qa_camp, Brand.accent, Icons.Filled.NightsStay),
-        QuickActionItem("park_comfort_toggle", R.string.car_qa_park_comfort, Brand.accent, Icons.Filled.LocalParking),
-        QuickActionItem("theater_toggle", R.string.car_qa_theater, Brand.accent, Icons.Filled.Theaters),
-        QuickActionItem("smart_comfort", R.string.car_qa_smart_comfort, Brand.good, Icons.Filled.AutoAwesome),
-    )
-    val exterior = listOf(
-        QuickActionItem("mirror_fold", R.string.car_qa_mirror_fold, Brand.accent, Icons.Filled.Flip),
-        QuickActionItem("charge_port", R.string.car_qa_charge_port, Brand.energy, Icons.Filled.EvStation),
-        QuickActionItem("close_doors", R.string.car_qa_close_doors, Brand.good, Icons.Filled.Lock),
-    )
-    val climateSeats = listOf(
-        QuickActionItem("defrost_front", R.string.car_qa_defrost_front, Brand.energy, Icons.Filled.AcUnit),
-        QuickActionItem("defrost_rear", R.string.car_qa_defrost_rear, Brand.energy, Icons.Filled.Whatshot),
-        QuickActionItem("recirc_toggle", R.string.car_qa_recirc_toggle, Brand.good, Icons.Filled.Sync),
-        QuickActionItem("massage_driver", R.string.car_qa_massage_driver, Brand.accent, Icons.Filled.AirlineSeatReclineExtra),
-        QuickActionItem("massage_passenger", R.string.car_qa_massage_passenger, Brand.accent, Icons.Filled.AirlineSeatReclineExtra),
-    )
+    val groups = quickActionGroups()
 
-    fun trigger(item: QuickActionItem) {
+    fun execute(item: QuickActionItem) {
         if (runningKey != null) return
         val label = ctx.getString(item.labelRes)
         runningKey = item.wireKey
@@ -116,6 +143,42 @@ fun CarQuickActionsSheet(
         }
     }
 
+    fun trigger(item: QuickActionItem) {
+        if (runningKey != null) return
+        if (item.requiresConfirm) {
+            pendingConfirm = item
+        } else {
+            execute(item)
+        }
+    }
+
+    pendingConfirm?.let { item ->
+        val label = stringResource(item.labelRes)
+        AlertDialog(
+            onDismissRequest = { pendingConfirm = null },
+            containerColor = Brand.surface,
+            titleContentColor = Brand.text,
+            textContentColor = Brand.muted,
+            title = { Text(stringResource(R.string.car_qa_door_confirm_title, label), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.car_qa_door_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingConfirm = null
+                        execute(item)
+                    },
+                ) {
+                    Text(stringResource(R.string.car_qa_door_confirm_btn), color = Brand.energy, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingConfirm = null }) {
+                    Text(stringResource(R.string.nav_cancel), color = Brand.muted)
+                }
+            },
+        )
+    }
+
     if (Brand.isStudio) {
         StudioSheet(
             onDismiss = onDismiss,
@@ -124,9 +187,7 @@ fun CarQuickActionsSheet(
             wide = true,
         ) {
             StudioQuickActionsBody(
-                modes = modes,
-                exterior = exterior,
-                climateSeats = climateSeats,
+                groups = groups,
                 runningKey = runningKey,
                 lastMessage = lastMessage,
                 onTap = ::trigger,
@@ -180,20 +241,26 @@ fun CarQuickActionsSheet(
                 }
 
                 QuickActionGroup(
+                    title = stringResource(R.string.car_quick_actions_grp_doors),
+                    items = groups.doors + groups.closeDoors,
+                    runningKey = runningKey,
+                    onTap = ::trigger,
+                )
+                QuickActionGroup(
                     title = stringResource(R.string.car_quick_actions_grp_modes),
-                    items = modes,
+                    items = groups.modes,
                     runningKey = runningKey,
                     onTap = ::trigger,
                 )
                 QuickActionGroup(
                     title = stringResource(R.string.car_quick_actions_grp_exterior),
-                    items = exterior,
+                    items = groups.exterior,
                     runningKey = runningKey,
                     onTap = ::trigger,
                 )
                 QuickActionGroup(
                     title = stringResource(R.string.car_quick_actions_grp_climate),
-                    items = climateSeats,
+                    items = groups.climateSeats,
                     runningKey = runningKey,
                     onTap = ::trigger,
                 )
@@ -205,24 +272,7 @@ fun CarQuickActionsSheet(
 
 @Composable
 internal fun CarQuickActionsPreviewContent() {
-    val modes = listOf(
-        QuickActionItem("camp_toggle", R.string.car_qa_camp, Brand.accent, Icons.Filled.NightsStay),
-        QuickActionItem("park_comfort_toggle", R.string.car_qa_park_comfort, Brand.accent, Icons.Filled.LocalParking),
-        QuickActionItem("theater_toggle", R.string.car_qa_theater, Brand.accent, Icons.Filled.Theaters),
-        QuickActionItem("smart_comfort", R.string.car_qa_smart_comfort, Brand.good, Icons.Filled.AutoAwesome),
-    )
-    val exterior = listOf(
-        QuickActionItem("mirror_fold", R.string.car_qa_mirror_fold, Brand.accent, Icons.Filled.Flip),
-        QuickActionItem("charge_port", R.string.car_qa_charge_port, Brand.energy, Icons.Filled.EvStation),
-        QuickActionItem("close_doors", R.string.car_qa_close_doors, Brand.good, Icons.Filled.Lock),
-    )
-    val climateSeats = listOf(
-        QuickActionItem("defrost_front", R.string.car_qa_defrost_front, Brand.energy, Icons.Filled.AcUnit),
-        QuickActionItem("defrost_rear", R.string.car_qa_defrost_rear, Brand.energy, Icons.Filled.Whatshot),
-        QuickActionItem("recirc_toggle", R.string.car_qa_recirc_toggle, Brand.good, Icons.Filled.Sync),
-        QuickActionItem("massage_driver", R.string.car_qa_massage_driver, Brand.accent, Icons.Filled.AirlineSeatReclineExtra),
-        QuickActionItem("massage_passenger", R.string.car_qa_massage_passenger, Brand.accent, Icons.Filled.AirlineSeatReclineExtra),
-    )
+    val groups = quickActionGroups()
     Column(
         Modifier
             .fillMaxWidth()
@@ -235,9 +285,7 @@ internal fun CarQuickActionsPreviewContent() {
             subtitle = stringResource(R.string.car_quick_actions_sub),
         )
         StudioQuickActionsBody(
-            modes = modes,
-            exterior = exterior,
-            climateSeats = climateSeats,
+            groups = groups,
             runningKey = null,
             lastMessage = null,
             onTap = {},
@@ -247,9 +295,7 @@ internal fun CarQuickActionsPreviewContent() {
 
 @Composable
 private fun StudioQuickActionsBody(
-    modes: List<QuickActionItem>,
-    exterior: List<QuickActionItem>,
-    climateSeats: List<QuickActionItem>,
+    groups: QuadGroups,
     runningKey: String?,
     lastMessage: Pair<Boolean, String>?,
     onTap: (QuickActionItem) -> Unit,
@@ -265,16 +311,28 @@ private fun StudioQuickActionsBody(
         left = listOf(
             {
                 StudioQuickActionCard(
-                    title = stringResource(R.string.car_quick_actions_grp_modes),
-                    items = modes,
+                    title = stringResource(R.string.car_quick_actions_grp_doors),
+                    items = groups.doors,
                     runningKey = runningKey,
                     onTap = onTap,
+                    footer = {
+                        val close = groups.closeDoors
+                        StudioButton(
+                            text = stringResource(close.labelRes),
+                            modifier = Modifier.fillMaxWidth(),
+                            style = StudioButtonStyle.Tonal,
+                            icon = close.icon,
+                            enabled = runningKey == null,
+                            busy = runningKey == close.wireKey,
+                            onClick = { onTap(close) },
+                        )
+                    },
                 )
             },
             {
                 StudioQuickActionCard(
                     title = stringResource(R.string.car_quick_actions_grp_exterior),
-                    items = exterior,
+                    items = groups.exterior,
                     runningKey = runningKey,
                     onTap = onTap,
                 )
@@ -283,8 +341,16 @@ private fun StudioQuickActionsBody(
         right = listOf(
             {
                 StudioQuickActionCard(
+                    title = stringResource(R.string.car_quick_actions_grp_modes),
+                    items = groups.modes,
+                    runningKey = runningKey,
+                    onTap = onTap,
+                )
+            },
+            {
+                StudioQuickActionCard(
                     title = stringResource(R.string.car_quick_actions_grp_climate),
-                    items = climateSeats,
+                    items = groups.climateSeats,
                     runningKey = runningKey,
                     onTap = onTap,
                 )
@@ -300,6 +366,7 @@ private fun StudioQuickActionCard(
     items: List<QuickActionItem>,
     runningKey: String?,
     onTap: (QuickActionItem) -> Unit,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     StudioCard(spacing = 10.dp) {
         StudioCardTitle(title)
@@ -351,14 +418,14 @@ private fun StudioQuickActionCard(
                             )
                             Text(
                                 text = stringResource(
-                                    if (CarRemoteActions.hasCloudFallback(item.wireKey)) {
-                                        R.string.car_qa_tag_cloud_fallback
-                                    } else {
-                                        R.string.car_qa_tag_car_app_only
+                                    when {
+                                        item.requiresConfirm -> R.string.tile_cue_confirm
+                                        CarRemoteActions.hasCloudFallback(item.wireKey) -> R.string.car_qa_tag_cloud_fallback
+                                        else -> R.string.car_qa_tag_car_app_only
                                     },
                                 ),
                                 fontSize = 10.sp,
-                                color = Brand.muted,
+                                color = if (item.requiresConfirm) Brand.energy else Brand.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -370,6 +437,7 @@ private fun StudioQuickActionCard(
                 }
             }
         }
+        footer?.invoke()
     }
 }
 
