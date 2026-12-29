@@ -412,7 +412,8 @@ fun UsbPhotoBrowserSheet(
             onDismiss()
         },
         sheetState = sheetState,
-        containerColor = Brand.surface,
+        sheetMaxWidth = 760.dp,
+        containerColor = if (Brand.isStudio) Brand.bg else Brand.surface,
         contentColor = Brand.text,
     ) {
         Column(

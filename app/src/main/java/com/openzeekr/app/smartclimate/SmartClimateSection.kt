@@ -226,31 +226,42 @@ fun SmartClimateSection(
             }
 
             if (caps.seatCool) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.smart_climate_seat_vent_label),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand.text,
-                        )
-                        Text(
-                            stringResource(R.string.smart_climate_seat_vent_sub),
-                            fontSize = 11.5.sp,
-                            color = Brand.muted,
-                        )
-                    }
-                    Switch(
+                if (Brand.isStudio) {
+                    com.openzeekr.app.ui.StudioSwitchRow(
+                        title = stringResource(R.string.smart_climate_seat_vent_label),
+                        subtitle = stringResource(R.string.smart_climate_seat_vent_sub),
                         checked = cfg.driverSeatVentOnCool,
                         onCheckedChange = { checked ->
                             store.update { it.copy(driverSeatVentOnCool = checked) }
                         },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Brand.accent),
                     )
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.smart_climate_seat_vent_label),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Brand.text,
+                            )
+                            Text(
+                                stringResource(R.string.smart_climate_seat_vent_sub),
+                                fontSize = 11.5.sp,
+                                color = Brand.muted,
+                            )
+                        }
+                        Switch(
+                            checked = cfg.driverSeatVentOnCool,
+                            onCheckedChange = { checked ->
+                                store.update { it.copy(driverSeatVentOnCool = checked) }
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Brand.accent),
+                        )
+                    }
                 }
             }
 

@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -853,9 +856,10 @@ private fun OnDemandSnapshotBlock(
                 )
                 if (canEnhance) {
                     StudioButton(
-                        text = stringResource(R.string.sentry_ntfy_enhance_btn),
+                        text = stringResource(R.string.sentry_ntfy_enhance_btn).removePrefix("🔍").trim(),
                         modifier = Modifier.weight(1f),
                         style = StudioButtonStyle.Tonal,
+                        icon = Icons.Filled.ZoomIn,
                         enabled = enhanceEnabled,
                         onClick = onEnhance,
                     )
@@ -1035,18 +1039,42 @@ private fun SentryEventTile(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val prefix = when {
-                event.isAlarm -> "🚨 "
-                event.isManualSnapshot -> "📸 "
-                else -> ""
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (Brand.isStudio && (event.isAlarm || event.isManualSnapshot)) {
+                    androidx.compose.material3.Icon(
+                        imageVector = if (event.isAlarm) {
+                            Icons.Filled.Warning
+                        } else {
+                            Icons.Outlined.PhotoCamera
+                        },
+                        contentDescription = null,
+                        tint = if (event.isAlarm) Brand.crit else Brand.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        event.title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (event.isAlarm) Brand.crit else Brand.text,
+                    )
+                } else {
+                    val prefix = when {
+                        event.isAlarm -> "🚨 "
+                        event.isManualSnapshot -> "📸 "
+                        else -> ""
+                    }
+                    Text(
+                        prefix + event.title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (event.isAlarm) Brand.crit else Brand.text,
+                    )
+                }
             }
-            Text(
-                prefix + event.title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (event.isAlarm) Brand.crit else Brand.text,
-                modifier = Modifier.weight(1f),
-            )
             Text(timeStr, fontSize = 11.sp, color = Brand.muted)
         }
         val displayMessage = remember(event.message) { stripLeadingEventTimestamp(event.message) }

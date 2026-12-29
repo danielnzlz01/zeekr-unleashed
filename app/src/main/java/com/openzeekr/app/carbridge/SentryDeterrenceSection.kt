@@ -225,16 +225,16 @@ fun SentryDeterrenceSection(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.deter_lang_label), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Brand.text)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.openzeekr.app.ui.StudioChip(
+                            label = stringResource(R.string.deter_lang_es),
                             selected = bridge.voiceLang == "es",
                             onClick = { updateAndSync { it.copy(voiceLang = "es") } },
-                            label = { Text(stringResource(R.string.deter_lang_es), fontSize = 12.sp) },
                         )
-                        FilterChip(
+                        com.openzeekr.app.ui.StudioChip(
+                            label = stringResource(R.string.deter_lang_en),
                             selected = bridge.voiceLang == "en",
                             onClick = { updateAndSync { it.copy(voiceLang = "en") } },
-                            label = { Text(stringResource(R.string.deter_lang_en), fontSize = 12.sp) },
                         )
                     }
                 }
@@ -403,6 +403,15 @@ private fun DeterTierConfigBlock(
             )
         }
 
+        @Composable
+        fun DeterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+            if (isStudio) {
+                com.openzeekr.app.ui.StudioChip(label = label, selected = selected, onClick = onClick)
+            } else {
+                FilterChip(selected = selected, onClick = onClick, label = { Text(label, fontSize = 11.5.sp) })
+            }
+        }
+
         if (profile.enabled) {
             // Sound effect chips
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -414,7 +423,7 @@ private fun DeterTierConfigBlock(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
                         "none" to R.string.deter_sound_none,
@@ -423,10 +432,10 @@ private fun DeterTierConfigBlock(
                         "siren" to R.string.deter_sound_siren,
                         "custom" to R.string.deter_sound_custom,
                     ).forEach { (wire, labelRes) ->
-                        FilterChip(
+                        DeterChip(
+                            label = stringResource(labelRes),
                             selected = profile.sound == wire,
                             onClick = { onProfileChange(profile.copy(sound = wire)) },
-                            label = { Text(stringResource(labelRes), fontSize = 11.5.sp) },
                         )
                     }
                 }
@@ -454,6 +463,7 @@ private fun DeterTierConfigBlock(
                             text = stringResource(R.string.deter_custom_manage_btn),
                             modifier = Modifier.fillMaxWidth(),
                             style = StudioButtonStyle.Outline,
+                            trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             onClick = onManageCustomAudio,
                         )
                     } else {
@@ -477,7 +487,7 @@ private fun DeterTierConfigBlock(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
                         "none" to R.string.deter_voice_none,
@@ -485,10 +495,10 @@ private fun DeterTierConfigBlock(
                         "step_back" to R.string.deter_preset_step_back,
                         "owner_watching" to R.string.deter_preset_owner_watching,
                     ).forEach { (wire, labelRes) ->
-                        FilterChip(
+                        DeterChip(
+                            label = stringResource(labelRes),
                             selected = profile.voice == wire,
                             onClick = { onProfileChange(profile.copy(voice = wire)) },
-                            label = { Text(stringResource(labelRes), fontSize = 11.5.sp) },
                         )
                     }
                 }
@@ -504,14 +514,15 @@ private fun DeterTierConfigBlock(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
                         "none" to R.string.deter_cloud_light_off,
                         "flash" to R.string.deter_cloud_light_flash,
                         "flash_horn" to R.string.deter_cloud_light_flash_horn,
                     ).forEach { (wire, labelRes) ->
-                        FilterChip(
+                        DeterChip(
+                            label = stringResource(labelRes),
                             selected = profile.cloudLights == wire,
                             onClick = {
                                 onProfileChange(
@@ -524,7 +535,6 @@ private fun DeterTierConfigBlock(
                                     ),
                                 )
                             },
-                            label = { Text(stringResource(labelRes), fontSize = 11.5.sp) },
                         )
                     }
                 }

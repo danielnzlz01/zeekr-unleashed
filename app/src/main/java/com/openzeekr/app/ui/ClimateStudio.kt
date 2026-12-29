@@ -89,17 +89,7 @@ internal fun StudioClimate(
     extraContent: @Composable () -> Unit = {},
 ) {
     val dash = stringResource(R.string.vehicle_dash)
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.vehicle_climate), fontFamily = Brand.display, fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                color = Brand.text, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.vehicle_climate_runs), fontSize = 12.5.sp, color = Brand.muted)
-        }
-
-        // Cabin temperature and the power button.
+    val cabinCard: @Composable () -> Unit = {
         Row(
             Modifier.fillMaxWidth().cardSurface(28.dp).padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,11 +102,9 @@ internal fun StudioClimate(
             }
             StudioPowerButton(s.acOn, stringResource(if (s.acOn) R.string.vehicle_climate_stop else R.string.vehicle_climate_start), a.onPower)
         }
+    }
 
-        // Smart Hold ("Hold Until In Car") sits directly under cabin power so it never gets buried.
-        extraContent()
-
-        // Set-point and the two presets.
+    val setTempCard: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().cardSurface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.vehicle_set_temperature), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
@@ -131,7 +119,9 @@ internal fun StudioClimate(
                 Preset(Icons.Filled.Whatshot, stringResource(R.string.vehicle_rapid_heat), s.rapidHeat, Brand.energy, Brand.onEnergy, Modifier.weight(1f), a.onRapidHeat)
             }
         }
+    }
 
+    val quickTogglesRow: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ToggleTile(stringResource(R.string.vehicle_ventilate), s.ventOn, Modifier.weight(1f), a.onVent) { tint ->
                 Icon(Icons.Filled.Air, null, tint = tint, modifier = Modifier.size(22.dp))
@@ -151,7 +141,9 @@ internal fun StudioClimate(
                 }
             }
         }
+    }
 
+    val seatsCard: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().cardSurface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(stringResource(R.string.vehicle_seats), fontFamily = Brand.display, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
@@ -162,6 +154,43 @@ internal fun StudioClimate(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { seat -> SeatTile(seat, Modifier.weight(1f)) }
                     repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.vehicle_climate), fontFamily = Brand.display, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                color = Brand.text, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.vehicle_climate_runs), fontSize = 12.5.sp, color = Brand.muted)
+        }
+
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val useTwoCol = maxWidth.value.toInt() >= com.openzeekr.app.foldable.FoldableMetrics.TWO_COLUMN_PANE_DP
+            if (useTwoCol) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        cabinCard()
+                        extraContent()
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        setTempCard()
+                        quickTogglesRow()
+                        seatsCard()
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    cabinCard()
+                    // Smart Hold ("Hold Until In Car") sits directly under cabin power on Cover so it never gets buried.
+                    extraContent()
+                    setTempCard()
+                    quickTogglesRow()
+                    seatsCard()
                 }
             }
         }

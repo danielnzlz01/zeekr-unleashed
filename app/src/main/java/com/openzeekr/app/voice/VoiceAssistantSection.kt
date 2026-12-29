@@ -24,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openzeekr.app.R
 import com.openzeekr.app.ui.PersistentCollapsibleDrawer
+import com.openzeekr.app.ui.StudioButton
+import com.openzeekr.app.ui.StudioButtonStyle
 import com.openzeekr.app.ui.StudioCard
+import com.openzeekr.app.ui.StudioTextField
 import com.openzeekr.app.ui.theme.Brand
 
 /**
@@ -56,6 +59,7 @@ fun VoiceAssistantSection(
             summary = summary,
             defaultExpanded = false,
             summaryColor = if (cfg.hasApiKey) Brand.accent else Brand.muted,
+            plain = Brand.isStudio,
         ) {
             Text(
                 text = stringResource(R.string.jarvis_section_desc),
@@ -63,44 +67,75 @@ fun VoiceAssistantSection(
                 fontSize = 12.sp,
             )
 
-            OutlinedButton(
-                onClick = { showKeyEditor = !showKeyEditor },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    when {
-                        showKeyEditor -> stringResource(R.string.jarvis_btn_hide_key)
-                        cfg.hasApiKey -> stringResource(R.string.jarvis_btn_edit_key)
-                        else -> stringResource(R.string.jarvis_btn_set_key)
-                    },
+            val toggleLabel = when {
+                showKeyEditor -> stringResource(R.string.jarvis_btn_hide_key)
+                cfg.hasApiKey -> stringResource(R.string.jarvis_btn_edit_key)
+                else -> stringResource(R.string.jarvis_btn_set_key)
+            }
+            if (Brand.isStudio) {
+                StudioButton(
+                    text = toggleLabel,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = StudioButtonStyle.Tonal,
+                    onClick = { showKeyEditor = !showKeyEditor },
                 )
+            } else {
+                OutlinedButton(
+                    onClick = { showKeyEditor = !showKeyEditor },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(toggleLabel)
+                }
             }
 
             if (showKeyEditor) {
-                OutlinedTextField(
-                    value = keyDraft,
-                    onValueChange = { keyDraft = it },
-                    label = { Text(stringResource(R.string.jarvis_key_label)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = modelDraft,
-                    onValueChange = { modelDraft = it },
-                    label = { Text(stringResource(R.string.jarvis_model_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = {
-                        store.saveApiKey(keyDraft, modelDraft)
-                        showKeyEditor = false
-                        onFeedback("Saved Jarvis Gemini API settings")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.jarvis_btn_save_key))
+                if (Brand.isStudio) {
+                    StudioTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = stringResource(R.string.jarvis_key_label),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    StudioTextField(
+                        value = modelDraft,
+                        onValueChange = { modelDraft = it },
+                        label = stringResource(R.string.jarvis_model_label),
+                    )
+                    StudioButton(
+                        text = stringResource(R.string.jarvis_btn_save_key),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            store.saveApiKey(keyDraft, modelDraft)
+                            showKeyEditor = false
+                            onFeedback("Saved Jarvis Gemini API settings")
+                        },
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text(stringResource(R.string.jarvis_key_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = modelDraft,
+                        onValueChange = { modelDraft = it },
+                        label = { Text(stringResource(R.string.jarvis_model_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            store.saveApiKey(keyDraft, modelDraft)
+                            showKeyEditor = false
+                            onFeedback("Saved Jarvis Gemini API settings")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.jarvis_btn_save_key))
+                    }
                 }
             }
         }

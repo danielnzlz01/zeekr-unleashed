@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -18,10 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openzeekr.app.R
+import com.openzeekr.app.ui.StudioButton
+import com.openzeekr.app.ui.StudioButtonStyle
 import com.openzeekr.app.ui.theme.Brand
 import java.util.Locale
 
@@ -70,40 +73,65 @@ fun CarAssetPackSection(modifier: Modifier = Modifier) {
 
         when (val s = state) {
             is CarAssetPack.State.Idle -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { CarAssetPack.downloadFromUpstream(ctx) },
-                        modifier = Modifier.weight(1f),
+                val dlLabel = stringResource(
+                    if (info.isInstalled) R.string.car_assets_redownload_btn
+                    else R.string.car_assets_download_btn,
+                )
+                val importAction = {
+                    picker.launch(
+                        arrayOf(
+                            "application/vnd.android.package-archive",
+                            "application/zip",
+                            "application/octet-stream",
+                            "*/*",
+                        ),
+                    )
+                }
+                if (Brand.isStudio) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            stringResource(
-                                if (info.isInstalled) R.string.car_assets_redownload_btn
-                                else R.string.car_assets_download_btn,
-                            ),
-                            fontSize = 12.5.sp,
+                        StudioButton(
+                            text = dlLabel,
+                            modifier = Modifier.weight(1f),
+                            style = if (info.isInstalled) StudioButtonStyle.Tonal else StudioButtonStyle.Primary,
+                            onClick = { CarAssetPack.downloadFromUpstream(ctx) },
+                        )
+                        StudioButton(
+                            text = stringResource(R.string.car_assets_import_btn),
+                            style = StudioButtonStyle.Tonal,
+                            trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            onClick = importAction,
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            picker.launch(
-                                arrayOf(
-                                    "application/vnd.android.package-archive",
-                                    "application/zip",
-                                    "application/octet-stream",
-                                    "*/*",
-                                ),
-                            )
-                        },
-                    ) {
-                        Text(stringResource(R.string.car_assets_import_btn), fontSize = 12.5.sp)
+                    if (info.isInstalled) {
+                        StudioButton(
+                            text = stringResource(R.string.car_assets_clear_btn),
+                            modifier = Modifier.fillMaxWidth(),
+                            style = StudioButtonStyle.Outline,
+                            onClick = { CarAssetPack.clearPack(ctx) },
+                        )
                     }
-                }
-                if (info.isInstalled) {
-                    TextButton(onClick = { CarAssetPack.clearPack(ctx) }) {
-                        Text(stringResource(R.string.car_assets_clear_btn), color = Brand.muted, fontSize = 12.sp)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { CarAssetPack.downloadFromUpstream(ctx) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(dlLabel, fontSize = 12.5.sp)
+                        }
+                        OutlinedButton(onClick = importAction) {
+                            Text(stringResource(R.string.car_assets_import_btn), fontSize = 12.5.sp)
+                        }
+                    }
+                    if (info.isInstalled) {
+                        TextButton(onClick = { CarAssetPack.clearPack(ctx) }) {
+                            Text(stringResource(R.string.car_assets_clear_btn), color = Brand.muted, fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -111,8 +139,12 @@ fun CarAssetPackSection(modifier: Modifier = Modifier) {
             is CarAssetPack.State.Resolving -> {
                 Text(stringResource(R.string.car_assets_resolving), color = Brand.accent, fontSize = 12.sp)
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = { CarAssetPack.cancel() }) {
-                    Text(stringResource(R.string.updater_cancel), fontSize = 12.sp)
+                if (Brand.isStudio) {
+                    StudioButton(stringResource(R.string.updater_cancel), Modifier.fillMaxWidth(), StudioButtonStyle.Outline) { CarAssetPack.cancel() }
+                } else {
+                    TextButton(onClick = { CarAssetPack.cancel() }) {
+                        Text(stringResource(R.string.updater_cancel), fontSize = 12.sp)
+                    }
                 }
             }
 
@@ -135,8 +167,12 @@ fun CarAssetPackSection(modifier: Modifier = Modifier) {
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                TextButton(onClick = { CarAssetPack.cancel() }) {
-                    Text(stringResource(R.string.updater_cancel), fontSize = 12.sp)
+                if (Brand.isStudio) {
+                    StudioButton(stringResource(R.string.updater_cancel), Modifier.fillMaxWidth(), StudioButtonStyle.Outline) { CarAssetPack.cancel() }
+                } else {
+                    TextButton(onClick = { CarAssetPack.cancel() }) {
+                        Text(stringResource(R.string.updater_cancel), fontSize = 12.sp)
+                    }
                 }
             }
 
@@ -151,12 +187,21 @@ fun CarAssetPackSection(modifier: Modifier = Modifier) {
 
             is CarAssetPack.State.Error -> {
                 Text(s.message, color = Brand.crit, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { CarAssetPack.downloadFromUpstream(ctx) }) {
-                        Text(stringResource(R.string.updater_retry), fontSize = 12.5.sp)
-                    }
-                    TextButton(onClick = { CarAssetPack.dismissError() }) {
-                        Text(stringResource(R.string.updater_close), fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (Brand.isStudio) {
+                        StudioButton(stringResource(R.string.updater_retry), Modifier.weight(1f), StudioButtonStyle.Tonal) {
+                            CarAssetPack.downloadFromUpstream(ctx)
+                        }
+                        StudioButton(stringResource(R.string.updater_close), Modifier.weight(1f), StudioButtonStyle.Outline) {
+                            CarAssetPack.dismissError()
+                        }
+                    } else {
+                        OutlinedButton(onClick = { CarAssetPack.downloadFromUpstream(ctx) }) {
+                            Text(stringResource(R.string.updater_retry), fontSize = 12.5.sp)
+                        }
+                        TextButton(onClick = { CarAssetPack.dismissError() }) {
+                            Text(stringResource(R.string.updater_close), fontSize = 12.sp)
+                        }
                     }
                 }
             }

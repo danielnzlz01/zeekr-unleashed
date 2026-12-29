@@ -208,6 +208,7 @@ internal fun StudioSettingsPage(
                     summary = diagSummary,
                     defaultExpanded = s.logHttp || s.logBle,
                     summaryColor = if (s.logHttp || s.logBle) Brand.accent else Brand.muted,
+                    plain = true,
                 ) {
                     StudioSwitchRow(stringResource(R.string.settings_http_logging), s.logHttp,
                         subtitle = stringResource(R.string.settings_http_logging_desc), onCheckedChange = a.onHttpLogging)
@@ -332,6 +333,7 @@ internal fun StudioImportExportCard(
             title = stringResource(R.string.settings_import_export),
             summary = stringResource(R.string.settings_import_export_sub),
             defaultExpanded = false,
+            plain = true,
         ) {
             StudioTextField(importText, onImportText, stringResource(R.string.settings_import_hint), Modifier.heightIn(min = 112.dp), singleLine = false)
             StudioButton(stringResource(R.string.settings_import_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = onImport)
