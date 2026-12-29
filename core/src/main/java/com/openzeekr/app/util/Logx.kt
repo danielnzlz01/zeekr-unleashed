@@ -57,7 +57,7 @@ object Logx {
     /** Low-volume operational areas safe to keep in [opsRing] (never contain tokens, VINs, or keys). */
     private val OPS_TAGS = setOf(
         "carbridge", "carlogs", "sentryntfy", "autosunshade", "btautosentry",
-        "devbridge", "parkeddrain", "valet", "aahacks",
+        "devbridge", "parkeddrain", "valet", "aahacks", "simstore",
     )
 
     /** HTTP-category gate, driven by the Settings "HTTP logging" switch; off by default until

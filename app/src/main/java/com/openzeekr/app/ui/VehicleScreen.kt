@@ -139,8 +139,12 @@ fun VehicleScreen(
     val ntfyCfg by remember(ctx) { com.openzeekr.app.sentryntfy.SentryNtfyStore.get(ctx).state }.collectAsState()
     var info by remember(cfg.vin) { mutableStateOf(deps.control.cachedVehicleInfo(cfg.vin)) }
     var traffic by remember(cfg.vin) { mutableStateOf<com.openzeekr.app.net.model.TrafficReport?>(null) }
+    var simBalance by remember(cfg.vin) { mutableStateOf<com.openzeekr.app.remote.SimStoreBalance?>(null) }
     var trafficRefreshing by remember(cfg.vin) { mutableStateOf(false) }
     var dataRechargeBusy by remember(cfg.vin) { mutableStateOf(false) }
+    var openedRechargeBrowser by remember(cfg.vin) { mutableStateOf(false) }
+    val canRechargeData = com.openzeekr.app.remote.SimStoreRepository.isRechargeSupported(cfg) &&
+        cfg.overseasReady && cfg.azureToken.isNotBlank()
 
     // Keyed on the ACTIVE vin so switching cars re-fetches identity (hero card model/colour),
     // status, capabilities and traffic for the newly-selected car — not just once at first load.
@@ -171,6 +175,42 @@ fun VehicleScreen(
             is CallResult.Ok -> traffic = t.value
             is CallResult.Err -> {}
         }
+    }
+
+    // LA / MX live China Unicom balance + jumpUrl cache pre-warm (keeps Recharge tap instant).
+    LaunchedEffect(cfg.vin, canRechargeData) {
+        if (!canRechargeData || cfg.vin.isBlank()) return@LaunchedEffect
+        when (val b = deps.simStore.fetchBalance(cfg.vin)) {
+            is CallResult.Ok -> simBalance = b.value
+            is CallResult.Err -> {}
+        }
+    }
+
+    // Auto-refresh connectivity balance once when returning from the recharge browser.
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, cfg.vin, canRechargeData) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && openedRechargeBrowser) {
+                openedRechargeBrowser = false
+                if (!trafficRefreshing) {
+                    scope.launch {
+                        trafficRefreshing = true
+                        try {
+                            val t = deps.control.trafficReport()
+                            if (t is CallResult.Ok) traffic = t.value
+                            if (canRechargeData) {
+                                val b = deps.simStore.fetchBalance(cfg.vin, forceRefresh = true)
+                                if (b is CallResult.Ok) simBalance = b.value
+                            }
+                        } finally {
+                            trafficRefreshing = false
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val model = remember(info) { CarCatalog.forModel(info?.model) }
     val paint = remember(info, model) { CarCatalog.colorFor(model, info?.colorName) }
@@ -522,10 +562,10 @@ fun VehicleScreen(
                     serviceDistance = maint?.distanceToService?.let { Units.distance(it.toDouble(), cfg.distanceUnit) },
                     serviceTime = maint?.daysToService?.let { d -> if (d >= 60) ctx.getString(R.string.vehicle_service_months, d / 30) else ctx.getString(R.string.vehicle_service_days, d) },
                     dataUsedGb = traffic?.usage?.toFloatOrNull(), dataTotalGb = traffic?.total?.toFloatOrNull(), dataLeftGb = traffic?.remain?.toFloatOrNull(),
+                    simBalance = simBalance,
                     dataRefreshing = trafficRefreshing,
                     dataRechargeBusy = dataRechargeBusy,
-                    canRechargeData = com.openzeekr.app.remote.SimStoreRepository.isRechargeSupported(cfg) &&
-                        cfg.overseasReady && cfg.azureToken.isNotBlank(),
+                    canRechargeData = canRechargeData,
                     securingAll = securingAll,
                     hasCarActions = ntfyCfg.isConfigured,
                     smartHoldActive = smartHoldActive,
@@ -564,36 +604,48 @@ fun VehicleScreen(
                             scope.launch {
                                 trafficRefreshing = true
                                 try {
-                                    when (val t = deps.control.trafficReport()) {
-                                        is CallResult.Ok -> {
-                                            traffic = t.value
-                                            snackbar(ctx.getString(R.string.vehicle_data_refreshed))
-                                        }
-                                        is CallResult.Err -> snackbar(t.message)
+                                    var anyOk = false
+                                    var firstErr: String? = null
+                                    val t = deps.control.trafficReport()
+                                    if (t is CallResult.Ok) {
+                                        traffic = t.value
+                                        anyOk = true
+                                    } else if (t is CallResult.Err) {
+                                        firstErr = t.message
                                     }
+                                    if (canRechargeData) {
+                                        val b = deps.simStore.fetchBalance(cfg.vin, forceRefresh = true)
+                                        if (b is CallResult.Ok) {
+                                            simBalance = b.value
+                                            anyOk = true
+                                        } else if (b is CallResult.Err && firstErr == null) {
+                                            firstErr = b.message
+                                        }
+                                    }
+                                    if (anyOk) snackbar(ctx.getString(R.string.vehicle_data_refreshed))
+                                    else firstErr?.let { snackbar(it) }
                                 } finally {
                                     trafficRefreshing = false
                                 }
                             }
                         }
                     },
-                    onRechargeData = if (
-                        com.openzeekr.app.remote.SimStoreRepository.isRechargeSupported(cfg) &&
-                        cfg.overseasReady && cfg.azureToken.isNotBlank()
-                    ) {
+                    onRechargeData = if (canRechargeData) {
                         {
                             if (!dataRechargeBusy) {
                                 scope.launch {
                                     dataRechargeBusy = true
                                     try {
-                                        when (val r = deps.simStore.fetchJumpUrl(cfg.vin)) {
+                                        when (val r = deps.simStore.getJumpUrlForBrowser(cfg.vin, allowCache = true)) {
                                             is CallResult.Ok -> {
                                                 val intent = android.content.Intent(
                                                     android.content.Intent.ACTION_VIEW,
                                                     android.net.Uri.parse(r.value.jumpUrl),
                                                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                runCatching { ctx.startActivity(intent) }
-                                                    .onFailure { snackbar(ctx.getString(R.string.vehicle_data_no_browser)) }
+                                                runCatching {
+                                                    ctx.startActivity(intent)
+                                                    openedRechargeBrowser = true
+                                                }.onFailure { snackbar(ctx.getString(R.string.vehicle_data_no_browser)) }
                                             }
                                             is CallResult.Err -> snackbar(r.message)
                                         }

@@ -24,7 +24,7 @@ class SimStoreRepositoryTest {
 
     @Test
     fun validateJumpUrlAllowsHttpsWithCustomPortsAndRejectsUnsafeSchemes() {
-        val mx = SimStoreRepository.validateJumpUrl("https://tms-latam.cu-sc.com:18100/home?iccid=123&token=abc")
+        val mx = SimStoreRepository.validateJumpUrl("https://tms-latam.cu-sc.com:18100/zeekr-online-store-h5/#/home?auth=abc")
         assertNotNull(mx)
         assertEquals("tms-latam.cu-sc.com", mx?.host)
         assertEquals(18100, mx?.port)
@@ -53,6 +53,102 @@ class SimStoreRepositoryTest {
 
         assertNull(SimStoreRepository.extractJumpUrl(Json.parseToJsonElement("""{"other":"x"}""")))
         assertNull(SimStoreRepository.extractJumpUrl(null))
+    }
+
+    @Test
+    fun parseUnicomSessionDecryptsOpenSslSm4EcbAuthFragment() {
+        // Real OpenSSL sm4-ecb vector for:
+        // "token=tok123&shopNo=S01&iccid=89520001234567890&callbackUrl=https%3A%2F%2Fzeekr"
+        val authHex =
+            "29649a4d4589ac423f25aeb2080f66f5e5365042b05dc9f630930405cde7a74a" +
+                "89fd6744201fc86c5c6afb0e40d0e019ab4361920444294128c91a537698dec5" +
+                "4cdad669619b7ea4615ed7726f38fc54"
+        val url = "https://tms-latam.cu-sc.com:18100/zeekr-online-store-h5/#/home?auth=$authHex"
+        val session = SimStoreRepository.parseUnicomSession(url)
+        assertNotNull(session)
+        assertEquals("tok123", session?.token)
+        assertEquals("S01", session?.shopNo)
+        assertEquals("89520001234567890", session?.iccid)
+        assertEquals("https://tms-latam.cu-sc.com:18100/zeekr-online-store-h5/api/", session?.apiBaseUrl)
+
+        // Rejects non-Unicom hosts even with valid auth ciphertext.
+        assertNull(SimStoreRepository.parseUnicomSession("https://evil.example.com/zeekr-online-store-h5/#/home?auth=$authHex"))
+    }
+
+    @Test
+    fun adaptiveMbGbFormatterSwitchesAt1GbBoundary() {
+        assertEquals("0 MB", SimStoreRepository.formatDataAmountMb(0.0))
+        assertEquals("289.7 MB", SimStoreRepository.formatDataAmountMb(289.69))
+        assertEquals("307.2 MB", SimStoreRepository.formatDataAmountMb(0.3 * 1024.0))
+        assertEquals("1023.9 MB", SimStoreRepository.formatDataAmountMb(1023.9))
+        assertEquals("1 GB", SimStoreRepository.formatDataAmountMb(1024.0))
+        assertEquals("2.72 GB", SimStoreRepository.formatDataAmountMb(2.72 * 1024.0))
+        assertEquals("3 GB", SimStoreRepository.formatDataAmountMb(3.0 * 1024.0))
+    }
+
+    @Test
+    fun parseUnicomPlansAndBuildCombinedBalance() {
+        val effJson = Json.parseToJsonElement(
+            """{
+                "list": [
+                    {
+                        "goodsName": "Monthly Free Package-3GB",
+                        "progressBarType": 0,
+                        "periodDataUsed": "2.72GB",
+                        "periodDataRemain": "289.69MB",
+                        "periodTotalData": "3GB",
+                        "inactiveTime": "2029-05-01 23:59:59",
+                        "remainPeriod": 28
+                    },
+                    {
+                        "goodsName": "Car Monthly Add-on Service Package",
+                        "progressBarType": 0,
+                        "periodDataUsed": "512MB",
+                        "periodDataRemain": "9.5GB",
+                        "periodTotalData": "10GB",
+                        "inactiveTime": "2027-01-31 23:59:59",
+                        "remainPeriod": 1
+                    }
+                ]
+            }""",
+        )
+        val pendJson = Json.parseToJsonElement(
+            """{
+                "list": [
+                    {
+                        "goodsName": "Car Yearly Service Package",
+                        "progressBarType": 0,
+                        "activeTime": "2027-02-01 00:00:00",
+                        "inactiveTime": "2028-02-01 23:59:59"
+                    }
+                ]
+            }""",
+        )
+        val effective = SimStoreRepository.parseUnicomPlanList(effJson, pending = false)
+        val pending = SimStoreRepository.parseUnicomPlanList(pendJson, pending = true)
+        val balance = SimStoreRepository.buildBalance(currActive = emptyList(), effective = effective, pending = pending)
+
+        assertFalse(balance.unlimited)
+        assertEquals(2, balance.activePlans.size)
+        assertEquals(1, balance.pendingPlans.size)
+        assertEquals(289.69 + 9.5 * 1024.0, requireNotNull(balance.remainMb), 0.05)
+        assertEquals(2.72 * 1024.0 + 512.0, requireNotNull(balance.usedMb), 0.05)
+        assertEquals(13.0 * 1024.0, requireNotNull(balance.totalMb), 0.05)
+        assertEquals("2027-01-31", balance.expiresOn)
+        assertEquals("2027-02-01", balance.pendingPlans.first().activatesOn)
+        assertTrue(balance.pendingPlans.first().pending)
+    }
+
+    @Test
+    fun parseUnlimitedLongTermPlan() {
+        val json = Json.parseToJsonElement(
+            """{"list":[{"goodsName":"Unlimited Data","progressBarType":1,"inactiveTime":"9999-12-31 23:59:59"}]}""",
+        )
+        val plans = SimStoreRepository.parseUnicomPlanList(json, pending = false)
+        val balance = SimStoreRepository.buildBalance(plans, plans, emptyList())
+        assertTrue(balance.unlimited)
+        assertTrue(balance.activePlans.first().longTerm)
+        assertNull(balance.activePlans.first().expiresOn)
     }
 
     @Test
