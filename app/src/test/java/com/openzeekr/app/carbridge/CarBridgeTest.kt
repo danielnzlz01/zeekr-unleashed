@@ -753,6 +753,12 @@ class CarBridgeTest {
         assertEquals("car_action", actObj["cmd"]!!.jsonPrimitive.content)
         assertEquals("camp_toggle", actObj["action"]!!.jsonPrimitive.content)
 
+        val pcJson = CarBtBridgeClient.buildCarActionJson("park_comfort_toggle", "r_act2", 1_700_000_001L)
+        val pcObj = Json.parseToJsonElement(pcJson).jsonObject
+        assertEquals("car_action", pcObj["cmd"]!!.jsonPrimitive.content)
+        assertEquals("park_comfort_toggle", pcObj["action"]!!.jsonPrimitive.content)
+        assertFalse(CarRemoteActions.hasCloudFallback("park_comfort_toggle"))
+
         val entries = com.openzeekr.app.sentryntfy.SentryNtfyClient.parseUsbPhotoListJson(
             """{"files":[{"name":"shot_1.jpg","tsSec":1700000100,"bytes":512000},{"name":"../evil.jpg","tsSec":1700000200,"bytes":100}]}""",
         )

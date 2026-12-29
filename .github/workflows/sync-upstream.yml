@@ -131,18 +131,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           MERGE_OK=false
+          CONFLICTS=""
           PRE_MERGE_SHA=$(git rev-parse HEAD)
           if git merge --no-edit -X patience "refs/tags/upstream/${UPSTREAM_TAG}"; then
-            if ! git diff --quiet "${PRE_MERGE_SHA}" HEAD -- README.md; then
-              git checkout "${PRE_MERGE_SHA}" -- README.md
-              git commit --amend --no-edit
-            fi
             MERGE_OK=true
           else
             # Auto-resolve ONLY strictly safe docs/translations; keep fork README.md (--ours) and never guess on code!
-            UNMERGED=$(git diff --name-only --diff-filter=U || true)
             CODE_CONFLICTS=""
-            for f in ${UNMERGED}; do
+            while IFS= read -r f; do
+              [ -z "${f}" ] && continue
               case "${f}" in
                 README.md)
                   if git checkout --ours -- "${f}" 2>/dev/null && git add -- "${f}"; then
@@ -173,26 +170,45 @@ jobs:
                   CODE_CONFLICTS="${CODE_CONFLICTS}${f}"$'\n'
                   ;;
               esac
-            done
+            done < <(git diff --name-only --diff-filter=U || true)
 
             REMAINING=$(git diff --name-only --diff-filter=U || true)
             if [ -z "${REMAINING}" ] && [ -z "${CODE_CONFLICTS}" ]; then
-              git checkout "${PRE_MERGE_SHA}" -- README.md
-              git add -- README.md
               git commit --no-edit
               MERGE_OK=true
             else
-              CONFLICTS="${REMAINING}"
+              CONFLICTS="${REMAINING:-${CODE_CONFLICTS}}"
               git merge --abort || true
             fi
           fi
 
           if [ "${MERGE_OK}" = "true" ]; then
+            # Always preserve fork identity (README.md, applicationId, EN/ES app_name) even on clean merges.
+            git checkout "${PRE_MERGE_SHA}" -- README.md
+            python3 - <<'PY'
+          import re
+          p = "app/build.gradle.kts"
+          s = open(p, encoding="utf-8").read()
+          s = re.sub(r'(applicationId\s*=\s*)"[^"]+"', r'\g<1>"com.zeekrunleashed.app"', s, count=1)
+          open(p, "w", encoding="utf-8").write(s)
+          for sp in (
+              "app/src/main/res/values/strings.xml",
+              "app/src/main/res/values-es/strings.xml",
+              "app/src/main/res/values-es-rMX/strings.xml",
+          ):
+              t = open(sp, encoding="utf-8").read()
+              t = re.sub(r'(<string name="app_name">)[^<]+(</string>)', r'\g<1>ZeekrUnleashed\g<2>', t, count=1)
+              open(sp, "w", encoding="utf-8").write(t)
+          PY
+            if ! git diff --quiet; then
+              git add -A
+              git commit --amend --no-edit
+            fi
             echo "clean_merge=true" >> "${GITHUB_OUTPUT}"
             echo "Cleanly merged ${UPSTREAM_TAG} locally; running verification before push."
           else
             echo "clean_merge=false" >> "${GITHUB_OUTPUT}"
-
+            RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             TITLE="Upstream OpenZeekr ${UPSTREAM_TAG} has merge conflicts"
             if ! gh issue list --state open --search "\"${TITLE}\" in:title" --json number --jq 'length' | grep -qx '[1-9][0-9]*'; then
               BODY=$(cat <<EOF
@@ -202,7 +218,9 @@ jobs:
           ${CONFLICTS}
           \`\`\`
 
-          \`master\` was left untouched. Resolve the merge locally and tag \`${FORK_TAG}\`.
+          \`master\` was left untouched (nothing was pushed). Resolve the merge locally on a PR branch and release \`${FORK_TAG}\`.
+
+          Workflow run: ${RUN_URL}
           EOF
               )
               gh issue create --title "${TITLE}" --body "${BODY}"
@@ -253,12 +271,15 @@ jobs:
             echo "Verified and pushed merged ${UPSTREAM_TAG} as ${FORK_TAG}."
           else
             echo "merged=false" >> "${GITHUB_OUTPUT}"
+            RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             TITLE="Upstream OpenZeekr ${UPSTREAM_TAG} failed verification after merge"
             if ! gh issue list --state open --search "\"${TITLE}\" in:title" --json number --jq 'length' | grep -qx '[1-9][0-9]*'; then
               BODY=$(cat <<EOF
           Automatic sync merged upstream **${UPSTREAM_TAG}** (${UPSTREAM_URL}) cleanly without git conflicts, but \`./gradlew verifyTest :app:lintDebug\` failed.
 
-          \`master\` was left untouched (nothing was pushed). Check the Actions run logs, adapt the fork to upstream API changes, and tag \`${FORK_TAG}\`.
+          \`master\` was left untouched (nothing was pushed). Check the workflow logs, adapt the fork locally on a PR branch, and release \`${FORK_TAG}\`.
+
+          Workflow run: ${RUN_URL}
           EOF
               )
               gh issue create --title "${TITLE}" --body "${BODY}"

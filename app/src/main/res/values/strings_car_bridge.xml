@@ -339,6 +339,7 @@
     <string name="car_quick_actions_grp_exterior">Exterior &amp; Access</string>
     <string name="car_quick_actions_grp_climate">Climate &amp; Seats</string>
     <string name="car_qa_camp">Camp Mode</string>
+    <string name="car_qa_park_comfort">Parking Comfort</string>
     <string name="car_qa_theater">Theater Mode</string>
     <string name="car_qa_smart_comfort">Smart Comfort</string>
     <string name="car_qa_mirror_fold">Fold / Unfold Mirrors</string>

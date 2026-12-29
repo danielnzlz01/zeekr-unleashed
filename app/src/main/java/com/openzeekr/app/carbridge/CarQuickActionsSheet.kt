@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Sync
@@ -86,6 +87,7 @@ fun CarQuickActionsSheet(
 
     val modes = listOf(
         QuickActionItem("camp_toggle", R.string.car_qa_camp, Brand.accent, Icons.Filled.NightsStay),
+        QuickActionItem("park_comfort_toggle", R.string.car_qa_park_comfort, Brand.accent, Icons.Filled.LocalParking),
         QuickActionItem("theater_toggle", R.string.car_qa_theater, Brand.accent, Icons.Filled.Theaters),
         QuickActionItem("smart_comfort", R.string.car_qa_smart_comfort, Brand.good, Icons.Filled.AutoAwesome),
     )
@@ -205,6 +207,7 @@ fun CarQuickActionsSheet(
 internal fun CarQuickActionsPreviewContent() {
     val modes = listOf(
         QuickActionItem("camp_toggle", R.string.car_qa_camp, Brand.accent, Icons.Filled.NightsStay),
+        QuickActionItem("park_comfort_toggle", R.string.car_qa_park_comfort, Brand.accent, Icons.Filled.LocalParking),
         QuickActionItem("theater_toggle", R.string.car_qa_theater, Brand.accent, Icons.Filled.Theaters),
         QuickActionItem("smart_comfort", R.string.car_qa_smart_comfort, Brand.good, Icons.Filled.AutoAwesome),
     )
