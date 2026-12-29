@@ -95,6 +95,7 @@ fun CarQuickActionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = 540.dp,
         containerColor = Brand.surface,
         contentColor = Brand.text,
     ) {

@@ -202,7 +202,7 @@ fun StudioNavRow(
 @Composable
 fun StudioSwitchRow(
     title: String, checked: Boolean, modifier: Modifier = Modifier, subtitle: String? = null, icon: ImageVector? = null,
-    enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true, badge: String? = null, onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
@@ -211,7 +211,22 @@ fun StudioSwitchRow(
     ) {
         if (icon != null) StudioIconDot(icon, tint = if (checked) Brand.accent else null)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Brand.text else Brand.faint)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Brand.text else Brand.faint)
+                if (badge != null) {
+                    Text(
+                        badge,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Brand.muted,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Brand.surface2)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
             if (subtitle != null) Text(subtitle, fontSize = 12.5.sp, color = if (enabled) Brand.muted else Brand.faint)
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = brandSwitchColors())
@@ -235,6 +250,7 @@ fun StudioButton(
     modifier: Modifier = Modifier,
     style: StudioButtonStyle = StudioButtonStyle.Primary,
     icon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
     onClick: () -> Unit,
@@ -261,12 +277,25 @@ fun StudioButton(
     }
     Row(
         modifier.heightIn(min = 50.dp).clip(shape).background(fill).border(1.dp, edge, shape)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (trailingIcon != null) 10.dp else 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (trailingIcon != null) 6.dp else 8.dp, Alignment.CenterHorizontally),
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = on, strokeWidth = 2.dp)
-        else if (icon != null) Icon(icon, null, tint = on, modifier = Modifier.size(19.dp))
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = on, textAlign = TextAlign.Center)
+        else if (icon != null) Icon(icon, null, tint = on, modifier = Modifier.size(18.dp))
+        AutoSizeText(
+            text = text,
+            color = on,
+            maxFontSize = 15.sp,
+            minFontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (!busy && trailingIcon != null) {
+            Icon(trailingIcon, null, tint = on.copy(alpha = 0.7f), modifier = Modifier.size(15.dp))
+        }
     }
 }
 
@@ -444,7 +473,12 @@ fun StudioSheet(
     trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Brand.bg) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        sheetMaxWidth = 540.dp,
+        containerColor = Brand.bg,
+    ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

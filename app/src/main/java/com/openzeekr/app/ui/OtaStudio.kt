@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -212,7 +213,9 @@ private fun UpdateCard(s: OtaStatus, st: StudioOtaState, a: StudioOtaActions) {
             )
             StudioButton(
                 stringResource(if (s.installScheduled) R.string.ota_change_schedule else R.string.ota_schedule_install), Modifier.fillMaxWidth(),
-                style = StudioButtonStyle.Tonal, icon = Icons.Filled.Schedule, enabled = !st.installing, onClick = a.onSchedule,
+                style = StudioButtonStyle.Tonal, icon = Icons.Filled.Schedule,
+                trailingIcon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                enabled = !st.installing, onClick = a.onSchedule,
             )
         }
 

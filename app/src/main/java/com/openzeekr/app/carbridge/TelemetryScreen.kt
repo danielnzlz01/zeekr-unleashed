@@ -520,21 +520,19 @@ private fun TelemetryHeaderCard(
         else -> Brand.faint
     }
 
-    // Sleek compact status bar inside the Dual-Pane right companion pane (~120 dp saved!)
-    if (compact) {
+    // Sleek compact status bar in Studio (both Cover & Unfolded) and compact Classic companion (~150 dp saved!)
+    if (compact || Brand.isStudio) {
         val actionPill: @Composable () -> Unit = {
-            val btnShape = RoundedCornerShape(14.dp)
+            val btnShape = RoundedCornerShape(12.dp)
             val isPrimary = needsConfigSync
             val bg = if (isPrimary) Brand.accent else Brand.surface2
-            val border = if (isPrimary) Brand.accent else Brand.cardBorder
-            val fg = if (isPrimary) Color.White else Brand.text
+            val fg = if (isPrimary) Brand.onAccent else Brand.text
             Row(
                 modifier = Modifier
                     .clip(btnShape)
                     .background(bg)
-                    .border(1.dp, border, btnShape)
                     .clickable(enabled = !busy, role = Role.Button, onClick = primaryAction)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -542,7 +540,7 @@ private fun TelemetryHeaderCard(
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = if (isPrimary) Color.White else Brand.accent,
+                        color = if (isPrimary) Brand.onAccent else Brand.accent,
                     )
                 } else {
                     Icon(
@@ -569,7 +567,7 @@ private fun TelemetryHeaderCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
@@ -588,6 +586,22 @@ private fun TelemetryHeaderCard(
                                 Text("· $syncPillText", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = syncPillColor)
                             }
                         }
+                    }
+                    if (!compact && ntfyConfigured) {
+                        val qaShape = RoundedCornerShape(12.dp)
+                        Text(
+                            text = stringResource(R.string.vehicle_tile_car_actions),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.accent,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(qaShape)
+                                .background(Brand.tint(Brand.accent))
+                                .clickable(role = Role.Button, onClick = onOpenQuickActions)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        )
                     }
                     actionPill()
                 }
@@ -937,7 +951,7 @@ private fun TelemetrySecurityCard(m: MergedTelemetry, nowMs: Long) {
     val (sentryLabel, sentryColor) = when (m.sentry?.value) {
         4 -> stringResource(R.string.live_dash_sentry_alarm) to Brand.crit
         3 -> stringResource(R.string.live_dash_sentry_alert) to Brand.energy
-        2 -> stringResource(R.string.live_dash_sentry_armed) to Brand.good
+        2 -> stringResource(R.string.sec_armed) to Brand.good
         1 -> stringResource(R.string.telemetry_sentry_standby) to Brand.accent
         0 -> stringResource(R.string.telemetry_off) to Brand.muted
         else -> dash to Brand.muted
@@ -1104,11 +1118,70 @@ private fun TelemetryDoorsCard(m: MergedTelemetry, nowMs: Long) {
         }
     }
 
+    val hasAnyAttention = cells.any { it.color == Brand.energy || it.color == Brand.crit }
+    var expanded by remember(hasAnyAttention) { mutableStateOf(hasAnyAttention) }
+
     TelemetryCardShell(
         title = stringResource(R.string.telemetry_card_exterior_doors),
         badge = { CardSourceBadge(sources, m, nowMs) },
     ) {
-        MetricChipGrid(cells, m.carIsParkSnap, nowMs)
+        if (Brand.isStudio && !hasAnyAttention && cells.isNotEmpty() && !expanded) {
+            CalmAllClearRow(
+                text = stringResource(R.string.telemetry_all_secured_summary),
+                expanded = false,
+                onToggle = { expanded = true },
+            )
+        } else {
+            if (Brand.isStudio && !hasAnyAttention && cells.isNotEmpty()) {
+                CalmAllClearRow(
+                    text = stringResource(R.string.telemetry_all_secured_summary),
+                    expanded = true,
+                    onToggle = { expanded = false },
+                )
+            }
+            MetricChipGrid(cells, m.carIsParkSnap, nowMs)
+        }
+    }
+}
+
+@Composable
+private fun CalmAllClearRow(
+    text: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brand.surface2)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Brand.good),
+        )
+        Text(
+            text = text,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = Brand.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(if (expanded) R.string.telemetry_hide_details else R.string.telemetry_show_details),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Brand.accent,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1123,67 +1196,88 @@ private fun TelemetryWindowsShadeCard(m: MergedTelemetry, nowMs: Long) {
     )
     if (sources.isEmpty()) return
     val cardState = TelemetryMerger.summarizeCardSources(sources)
+    val anyOpen = (m.shadePct?.value ?: 0) > 2 ||
+        (m.winFL?.value ?: 0) > 0 ||
+        (m.winFR?.value ?: 0) > 0 ||
+        (m.winRL?.value ?: 0) > 0 ||
+        (m.winRR?.value ?: 0) > 0
+    var expanded by remember(anyOpen) { mutableStateOf(anyOpen) }
 
     TelemetryCardShell(
         title = stringResource(R.string.telemetry_card_windows),
         badge = { CardSourceBadge(sources, m, nowMs) },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            m.shadePct?.let { sv ->
-                val pct = sv.value
-                val stateLabel = when {
-                    pct <= 2 -> stringResource(R.string.telemetry_closed)
-                    pct >= 98 -> stringResource(R.string.telemetry_open)
-                    else -> "$pct%"
+        if (Brand.isStudio && !anyOpen && !expanded) {
+            CalmAllClearRow(
+                text = stringResource(R.string.telemetry_all_windows_closed),
+                expanded = false,
+                onToggle = { expanded = true },
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (Brand.isStudio && !anyOpen) {
+                    CalmAllClearRow(
+                        text = stringResource(R.string.telemetry_all_windows_closed),
+                        expanded = true,
+                        onToggle = { expanded = false },
+                    )
                 }
-                PctBarRow(
-                    label = stringResource(R.string.telemetry_lbl_sunshade),
-                    valueText = stateLabel,
-                    pct = pct,
-                    color = Brand.accent,
-                    microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
-                    cached = sv.source == FieldSource.CAR_CACHED,
-                )
-            }
-            m.winFL?.let { sv ->
-                PctBarRow(
-                    label = stringResource(R.string.telemetry_win_fl),
-                    valueText = winLabel(sv.value),
-                    pct = sv.value,
-                    color = if (sv.value > 0) Brand.energy else Brand.good,
-                    microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
-                    cached = sv.source == FieldSource.CAR_CACHED,
-                )
-            }
-            m.winFR?.let { sv ->
-                PctBarRow(
-                    label = stringResource(R.string.telemetry_win_fr),
-                    valueText = winLabel(sv.value),
-                    pct = sv.value,
-                    color = if (sv.value > 0) Brand.energy else Brand.good,
-                    microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
-                    cached = sv.source == FieldSource.CAR_CACHED,
-                )
-            }
-            m.winRL?.let { sv ->
-                PctBarRow(
-                    label = stringResource(R.string.telemetry_win_rl),
-                    valueText = winLabel(sv.value),
-                    pct = sv.value,
-                    color = if (sv.value > 0) Brand.energy else Brand.good,
-                    microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
-                    cached = sv.source == FieldSource.CAR_CACHED,
-                )
-            }
-            m.winRR?.let { sv ->
-                PctBarRow(
-                    label = stringResource(R.string.telemetry_win_rr),
-                    valueText = winLabel(sv.value),
-                    pct = sv.value,
-                    color = if (sv.value > 0) Brand.energy else Brand.good,
-                    microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
-                    cached = sv.source == FieldSource.CAR_CACHED,
-                )
+                m.shadePct?.let { sv ->
+                    val pct = sv.value
+                    val stateLabel = when {
+                        pct <= 2 -> stringResource(R.string.telemetry_closed)
+                        pct >= 98 -> stringResource(R.string.telemetry_open)
+                        else -> "$pct%"
+                    }
+                    PctBarRow(
+                        label = stringResource(R.string.telemetry_lbl_sunshade),
+                        valueText = stateLabel,
+                        pct = pct,
+                        color = Brand.accent,
+                        microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
+                        cached = sv.source == FieldSource.CAR_CACHED,
+                    )
+                }
+                m.winFL?.let { sv ->
+                    PctBarRow(
+                        label = stringResource(R.string.telemetry_win_fl),
+                        valueText = winLabel(sv.value),
+                        pct = sv.value,
+                        color = if (sv.value > 0) Brand.energy else Brand.good,
+                        microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
+                        cached = sv.source == FieldSource.CAR_CACHED,
+                    )
+                }
+                m.winFR?.let { sv ->
+                    PctBarRow(
+                        label = stringResource(R.string.telemetry_win_fr),
+                        valueText = winLabel(sv.value),
+                        pct = sv.value,
+                        color = if (sv.value > 0) Brand.energy else Brand.good,
+                        microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
+                        cached = sv.source == FieldSource.CAR_CACHED,
+                    )
+                }
+                m.winRL?.let { sv ->
+                    PctBarRow(
+                        label = stringResource(R.string.telemetry_win_rl),
+                        valueText = winLabel(sv.value),
+                        pct = sv.value,
+                        color = if (sv.value > 0) Brand.energy else Brand.good,
+                        microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
+                        cached = sv.source == FieldSource.CAR_CACHED,
+                    )
+                }
+                m.winRR?.let { sv ->
+                    PctBarRow(
+                        label = stringResource(R.string.telemetry_win_rr),
+                        valueText = winLabel(sv.value),
+                        pct = sv.value,
+                        color = if (sv.value > 0) Brand.energy else Brand.good,
+                        microTag = microTagFor(sv, cardState, m.carIsParkSnap, nowMs),
+                        cached = sv.source == FieldSource.CAR_CACHED,
+                    )
+                }
             }
         }
     }
@@ -1229,7 +1323,14 @@ private fun TelemetryClimateCard(m: MergedTelemetry, nowMs: Long, tempUnit: Stri
     val cells = buildList {
         m.cabinC?.let { add(MetricCell(stringResource(R.string.telemetry_lbl_cabin), fmtTemp(it.value, tempUnit), Brand.accent, it, cardState)) }
         m.outC?.let { add(MetricCell(stringResource(R.string.telemetry_lbl_outside), fmtTemp(it.value, tempUnit), Brand.muted, it, cardState)) }
-        m.battC?.let { add(MetricCell(stringResource(R.string.telemetry_lbl_batt_temp), fmtTemp(it.value, tempUnit), Brand.energy, it, cardState)) }
+        m.battC?.let {
+            val battColor = when {
+                it.value >= 52.0 || it.value <= -5.0 -> Brand.crit
+                it.value >= 45.0 || it.value <= 5.0 -> Brand.energy
+                else -> Brand.accent
+            }
+            add(MetricCell(stringResource(R.string.telemetry_lbl_batt_temp), fmtTemp(it.value, tempUnit), battColor, it, cardState))
+        }
         m.hvacOn?.let {
             add(
                 MetricCell(
@@ -1889,16 +1990,30 @@ private fun MetricChip(
 ) {
     val isCached = cell.sourced?.source == FieldSource.CAR_CACHED
     val microTag = microTagFor(cell.sourced, cell.cardState, carIsParkSnap, nowMs)
-    val bgAlpha = if (isCached) 0.06f else 0.11f
-    val borderAlpha = if (isCached) 0.14f else 0.22f
-    val valColor = if (isCached) cell.color.copy(alpha = 0.80f) else cell.color
+    val isAttention = cell.color == Brand.energy || cell.color == Brand.crit
     val shape = RoundedCornerShape(12.dp)
+    val bgColor = when {
+        Brand.isStudio && !isAttention -> Brand.surface2
+        else -> cell.color.copy(alpha = if (isCached) 0.06f else 0.12f)
+    }
+    val borderColor = when {
+        Brand.isStudio && !isAttention -> Color.Transparent
+        else -> cell.color.copy(alpha = if (isCached) 0.16f else 0.28f)
+    }
+    val valColor = when {
+        Brand.isStudio && cell.color == Brand.good -> if (isCached) Brand.text.copy(alpha = 0.78f) else Brand.text
+        Brand.isStudio && cell.color == Brand.muted -> Brand.muted
+        isCached -> cell.color.copy(alpha = 0.80f)
+        else -> cell.color
+    }
     Column(
         modifier = modifier
             .clip(shape)
-            .background(cell.color.copy(alpha = bgAlpha))
-            .border(0.5.dp, cell.color.copy(alpha = borderAlpha), shape)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .background(bgColor)
+            .then(
+                if (borderColor != Color.Transparent) Modifier.border(0.75.dp, borderColor, shape) else Modifier,
+            )
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1910,15 +2025,28 @@ private fun MetricChip(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = cell.value,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = valColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (Brand.isStudio && cell.color == Brand.good) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Brand.good),
+                    )
+                }
+                Text(
+                    text = cell.value,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = valColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (microTag != null) {
             Text(

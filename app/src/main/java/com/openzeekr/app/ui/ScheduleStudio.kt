@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -87,12 +88,10 @@ internal fun StudioSchedule(
     s: StudioScheduleState,
     a: StudioScheduleActions,
     modifier: Modifier = Modifier,
+    showPageHeader: Boolean = false,
     extraContent: @Composable () -> Unit = {},
 ) {
-    StudioPage(modifier) {
-        StudioPageHeader(stringResource(R.string.nav_tab_schedule), stringResource(R.string.sched_studio_subtitle))
-
-        // The daily charging window: the two times large, then its switches and Save.
+    val chargeCard: @Composable () -> Unit = {
         StudioCard {
             StudioCardTitle(stringResource(R.string.sched_charging_header), stringResource(R.string.sched_charge_desc)) {
                 if (!s.chargeLoading) StudioPill(
@@ -118,9 +117,10 @@ internal fun StudioSchedule(
                 )
             }
         }
+    }
 
-        // Departure plans: one block per plan, then the way to add one.
-        if (s.showDepartures) StudioCard {
+    val departureCard: @Composable () -> Unit = {
+        StudioCard {
             StudioCardTitle(stringResource(R.string.sched_departure_header), stringResource(R.string.sched_departure_desc))
             when {
                 s.departuresLoading -> StudioLoadingRow()
@@ -138,8 +138,25 @@ internal fun StudioSchedule(
             if (s.departureLimitReached) Text(stringResource(R.string.sched_departure_limit), color = Brand.muted, fontSize = 12.sp)
             StudioButton(
                 stringResource(R.string.sched_add_departure), Modifier.fillMaxWidth(), icon = Icons.Filled.Add,
+                trailingIcon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 enabled = !s.departuresLoading && !s.departuresSaving && !s.departureLimitReached, onClick = a.onAddDeparture,
             )
+        }
+    }
+
+    StudioPage(modifier) {
+        if (showPageHeader) {
+            StudioPageHeader(stringResource(R.string.nav_tab_schedule), stringResource(R.string.sched_studio_subtitle))
+        }
+
+        if (s.showDepartures) {
+            com.openzeekr.app.foldable.AdaptiveTwoColumns(
+                left = listOf(chargeCard),
+                right = listOf(departureCard),
+                spacing = 12.dp,
+            )
+        } else {
+            chargeCard()
         }
 
         extraContent()
@@ -195,7 +212,10 @@ private fun TimeTile(label: String, time: String, lit: Boolean, modifier: Modifi
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Text(label, fontSize = 12.sp, color = Brand.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 12.sp, color = Brand.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.faint, modifier = Modifier.size(15.dp))
+        }
         DisplayFigure(time, if (lit) Brand.text else Brand.muted, 30.sp, 16.sp, Modifier.fillMaxWidth())
     }
 }

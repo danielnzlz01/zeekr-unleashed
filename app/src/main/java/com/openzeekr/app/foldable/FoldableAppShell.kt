@@ -78,7 +78,7 @@ fun <T> FoldableNavRail(
         Box(
             modifier = modifier
                 .fillMaxHeight()
-                .padding(start = 8.dp, top = 4.dp, bottom = 10.dp),
+                .padding(start = 10.dp, top = 4.dp, bottom = 10.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -88,49 +88,49 @@ fun <T> FoldableNavRail(
                     .background(Brand.surface)
                     .border(1.dp, Brand.cardBorder, shape)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .padding(horizontal = 5.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items.forEach { item ->
                     if (item.sectionBreakBefore) {
                         Box(
                             Modifier
-                                .padding(vertical = 5.dp)
+                                .padding(vertical = 4.dp)
                                 .width(28.dp)
                                 .height(1.dp)
                                 .background(Brand.line),
                         )
                     }
                     val isSelected = item.id == selected
-                    val tint = if (isSelected) Brand.text else Brand.muted
+                    val tint = if (isSelected) Brand.accent else Brand.muted
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .selectable(selected = isSelected, role = Role.Tab) { onSelect(item.id) }
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                            .padding(vertical = 5.dp, horizontal = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 48.dp, height = 28.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) Brand.surface2 else Color.Transparent),
+                                .size(width = 48.dp, height = 32.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (isSelected) Brand.tint(Brand.accent) else Color.Transparent),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 item.icon,
                                 contentDescription = item.label,
                                 tint = tint,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                             if (item.attention) {
                                 Box(
                                     Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = 3.dp, end = 9.dp)
+                                        .padding(top = 4.dp, end = 9.dp)
                                         .size(7.dp)
                                         .clip(CircleShape)
                                         .background(Brand.accent),
@@ -139,12 +139,12 @@ fun <T> FoldableNavRail(
                         }
                         Text(
                             text = item.label,
-                            color = tint,
-                            fontSize = 10.sp,
+                            color = if (isSelected) Brand.text else Brand.muted,
+                            fontSize = 10.5.sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }
                 }
@@ -263,7 +263,7 @@ fun FoldableDualPaneVehicle(
                         .background(Brand.line),
                 )
             } else {
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(8.dp))
             }
             Column(
                 Modifier
@@ -293,9 +293,8 @@ fun FoldableDualPaneVehicle(
 }
 
 /**
- * Floating segmented companion bar: active segment displays icon + full title in an elevated
- * capsule while inactive segments show compact icon buttons — fits all 4 cleanly in EN & ES
- * without horizontal scrolling or text truncation.
+ * Quiet Studio segmented companion bar: active segment displays icon + full title in a subtle
+ * tinted capsule while inactive segments show icon buttons — clean, zero border clutter.
  */
 @Composable
 private fun CompanionSwitcherBar(
@@ -305,8 +304,7 @@ private fun CompanionSwitcherBar(
 ) {
     val studio = Brand.isStudio
     val capsuleBg = if (studio) Brand.surface else MaterialTheme.colorScheme.surfaceVariant
-    val capsuleBorder = if (studio) Brand.cardBorder else Brand.line
-    val capsuleShape = RoundedCornerShape(18.dp)
+    val capsuleShape = RoundedCornerShape(16.dp)
 
     Row(
         modifier = Modifier
@@ -320,7 +318,6 @@ private fun CompanionSwitcherBar(
                 .weight(1f)
                 .clip(capsuleShape)
                 .background(capsuleBg)
-                .border(1.dp, capsuleBorder, capsuleShape)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -328,22 +325,18 @@ private fun CompanionSwitcherBar(
             CompanionPane.entries.forEach { pane ->
                 val on = pane == selected
                 val label = stringResource(pane.labelRes)
-                val pillShape = RoundedCornerShape(14.dp)
-                val bg = if (on) Brand.accent.copy(alpha = 0.16f) else Color.Transparent
+                val pillShape = RoundedCornerShape(12.dp)
+                val bg = if (on) Brand.tint(Brand.accent) else Color.Transparent
                 val fg = if (on) Brand.accent else Brand.muted
                 Row(
                     modifier = Modifier
                         .then(if (on) Modifier.weight(1f) else Modifier)
-                        .height(32.dp)
+                        .height(34.dp)
                         .clip(pillShape)
                         .background(bg)
-                        .then(
-                            if (on) Modifier.border(1.dp, Brand.accent.copy(alpha = 0.45f), pillShape)
-                            else Modifier,
-                        )
                         .semantics { contentDescription = label }
                         .selectable(selected = on, role = Role.Tab) { onSelect(pane) }
-                        .padding(horizontal = if (on) 10.dp else 9.dp),
+                        .padding(horizontal = if (on) 10.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -354,11 +347,11 @@ private fun CompanionSwitcherBar(
                         modifier = Modifier.size(16.dp),
                     )
                     if (on) {
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = label,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = fg,
                             maxLines = 1,
                             softWrap = false,
@@ -371,9 +364,8 @@ private fun CompanionSwitcherBar(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(14.dp))
                 .background(capsuleBg)
-                .border(1.dp, capsuleBorder, CircleShape)
                 .clickable(role = Role.Button, onClick = onExpand),
             contentAlignment = Alignment.Center,
         ) {
@@ -421,7 +413,7 @@ fun FoldableUtilityWithGlance(
                         .background(Brand.line),
                 )
             } else {
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(10.dp))
             }
             Box(
                 Modifier
@@ -436,8 +428,7 @@ fun FoldableUtilityWithGlance(
 
 /**
  * Clean weighted two-pane split for full-width tabs that split cleanly into independent scrollable
- * left/right panes (e.g. Security: Sentry Guard & Exclusion Zones on left, Camera Snapshots &
- * Exterior Deterrence immediately visible on right).
+ * left/right panes (e.g. Location map + controls, Security guard + alerts/access, System list-detail).
  */
 @Composable
 fun FoldableTwoPaneSplit(
@@ -470,7 +461,7 @@ fun FoldableTwoPaneSplit(
                         .background(Brand.line),
                 )
             } else {
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(10.dp))
             }
             Box(
                 Modifier

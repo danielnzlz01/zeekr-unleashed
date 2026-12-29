@@ -113,6 +113,9 @@ internal fun StudioClimate(
             StudioPowerButton(s.acOn, stringResource(if (s.acOn) R.string.vehicle_climate_stop else R.string.vehicle_climate_start), a.onPower)
         }
 
+        // Smart Hold ("Hold Until In Car") sits directly under cabin power so it never gets buried.
+        extraContent()
+
         // Set-point and the two presets.
         Column(Modifier.fillMaxWidth().cardSurface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -128,8 +131,6 @@ internal fun StudioClimate(
                 Preset(Icons.Filled.Whatshot, stringResource(R.string.vehicle_rapid_heat), s.rapidHeat, Brand.energy, Brand.onEnergy, Modifier.weight(1f), a.onRapidHeat)
             }
         }
-
-        extraContent()
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ToggleTile(stringResource(R.string.vehicle_ventilate), s.ventOn, Modifier.weight(1f), a.onVent) { tint ->

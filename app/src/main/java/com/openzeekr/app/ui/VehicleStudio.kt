@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Luggage
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -154,7 +156,14 @@ internal class StudioHomeState(
     val dataUsedGb: Float?,
     val dataTotalGb: Float?,
     val dataLeftGb: Float?,
+    val securingAll: Boolean = false,
+    val hasCarActions: Boolean = false,
+    val smartHoldActive: Boolean = false,
+    val smartHoldHeating: Boolean = false,
+    val smartHoldTarget: String? = null,
 )
+
+internal enum class TileAffordance { Instant, Sheet, Confirm }
 
 internal class StudioHomeActions(
     val onLockToggle: () -> Unit,
@@ -168,12 +177,58 @@ internal class StudioHomeActions(
     val onFridge: () -> Unit,
     /** The charge-limit handle on the state-of-charge bar was dropped at this percentage. */
     val onChargeLimit: (Int) -> Unit,
+    val onSecureAll: (() -> Unit)? = null,
+    val onCarActions: (() -> Unit)? = null,
 )
+
+@Composable
+internal fun VehicleModeSwitcher(
+    liveSelected: Boolean,
+    onSelect: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val options = listOf(
+        stringResource(R.string.vehicle_mode_controls),
+        stringResource(R.string.vehicle_mode_live),
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brand.surface)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEachIndexed { idx, label ->
+            val on = (idx == 1) == liveSelected
+            val shape = RoundedCornerShape(11.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 34.dp)
+                    .clip(shape)
+                    .background(if (on) Brand.surface2 else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(idx == 1) }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (on) Brand.text else Brand.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
     val dot = stringResource(R.string.vehicle_join_dot)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         StudioHeroCard(s, a.onChargeLimit)
         SlideToLock(s.locked, s.lockBusy, a.onLockToggle)
 
@@ -181,16 +236,31 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
         // to a row, so a control a car does not have simply drops out and an odd one takes the full width.
         val big = buildList<@Composable (Modifier) -> Unit> {
             add { m ->
-                // Climate: blue while cooling, amber while heating.
-                val climateColor = if (s.acHeating) Brand.energy else Brand.accent
+                // Climate: blue while cooling, amber while heating; surfaces Smart Hold right on home.
+                val climateOn = s.acOn || s.smartHoldActive
+                val isHeat = if (s.smartHoldActive) s.smartHoldHeating else s.acHeating
+                val climateColor = if (isHeat) Brand.energy else Brand.accent
+                val climateStatus = when {
+                    s.smartHoldActive && s.smartHoldTarget != null ->
+                        stringResource(R.string.vehicle_climate_hold_status, s.smartHoldTarget)
+                    s.acOn -> stringResource(R.string.vehicle_state_on)
+                    else -> stringResource(R.string.vehicle_fridge_off)
+                }
+                val climateSubtitle = when {
+                    s.smartHoldActive && s.cabinTemp != null ->
+                        stringResource(R.string.vehicle_climate_hold_active_sub, s.cabinTemp)
+                    s.cabinTemp != null && s.outsideTemp != null ->
+                        stringResource(R.string.vehicle_climate_sub_with_hold, s.cabinTemp, s.outsideTemp)
+                    else -> stringResource(R.string.vehicle_climate_sub_hold_only)
+                }
                 BigTile(
-                    icon = if (s.acHeating) Icons.Filled.WbSunny else Icons.Filled.AcUnit,
+                    icon = if (isHeat) Icons.Filled.WbSunny else Icons.Filled.AcUnit,
                     title = stringResource(R.string.vehicle_climate),
-                    subtitle = if (s.cabinTemp != null && s.outsideTemp != null)
-                        stringResource(R.string.vehicle_climate_sub, s.cabinTemp, s.outsideTemp) else stringResource(R.string.vehicle_dash),
-                    status = stringResource(if (s.acOn) R.string.vehicle_state_on else R.string.vehicle_fridge_off),
-                    statusColor = if (s.acOn) climateColor else Brand.muted,
-                    active = s.acOn, activeColor = climateColor, onActive = if (s.acHeating) Brand.onEnergy else Brand.onAccent,
+                    subtitle = climateSubtitle,
+                    status = climateStatus,
+                    statusColor = if (climateOn) climateColor else Brand.muted,
+                    active = climateOn, activeColor = climateColor, onActive = if (isHeat) Brand.onEnergy else Brand.onAccent,
+                    affordance = TileAffordance.Sheet,
                     modifier = m, onClick = a.onClimate,
                 )
             }
@@ -213,6 +283,7 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
                     }),
                     statusColor = when { s.charging -> Brand.energy; s.plugged -> Brand.text; else -> Brand.muted },
                     active = s.charging, activeColor = Brand.energy, onActive = Brand.onEnergy,
+                    affordance = TileAffordance.Sheet,
                     modifier = m, onClick = a.onCharge,
                 )
             }
@@ -234,6 +305,7 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
                     }),
                     statusColor = if (windowsActive) windowsColor else Brand.good,
                     active = windowsActive, activeColor = windowsColor, onActive = if (s.windowsVenting) Brand.onAccent else Brand.onEnergy,
+                    affordance = TileAffordance.Sheet,
                     modifier = m, onClick = a.onWindows,
                 )
             }
@@ -245,6 +317,7 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
                     status = stringResource(if (s.trunkOpen) R.string.vehicle_label_open else R.string.vehicle_label_closed),
                     statusColor = if (s.trunkOpen) Brand.energy else Brand.good,
                     active = s.trunkOpen, activeColor = Brand.energy, onActive = Brand.onEnergy,
+                    affordance = TileAffordance.Confirm,
                     modifier = m, onClick = a.onTrunk,
                 )
             }
@@ -257,16 +330,97 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
             }
         }
 
-        // One-tap actions, only the ones this car supports. They always fill the row: two tiles share it in
-        // halves, three in thirds, four in quarters, and more than four split into even rows (5 = 3 + 2).
+        // Quick actions with explicit interaction cues: 1-tap vs More (opens sheet) vs Confirms.
+        val cueInstant = stringResource(R.string.tile_cue_instant)
+        val cueMore = stringResource(R.string.tile_cue_more)
+        val cueConfirm = stringResource(R.string.tile_cue_confirm)
         val small = buildList<@Composable (Modifier, Boolean) -> Unit> {
-            add { m, wide -> SmallTile(Icons.Filled.FlashOn, stringResource(R.string.vehicle_flash), false, wide, m, a.onFlash) }
-            add { m, wide -> SmallTile(Icons.Filled.Campaign, stringResource(R.string.vehicle_tile_flash_honk), false, wide, m, a.onFlashHonk) }
-            if (s.hasFrunk) add { m, wide -> SmallTile(Icons.Filled.Inventory2, stringResource(R.string.vehicle_frunk), false, wide, m, a.onFrunk) }
-            if (s.hasFridge) add { m, wide -> SmallTile(Icons.Filled.Kitchen, stringResource(R.string.vehicle_fridge), s.fridgeOn, wide, m, a.onFridge) }
+            a.onSecureAll?.let { fn ->
+                add { m, wide ->
+                    SmallTile(
+                        icon = Icons.Filled.Shield,
+                        label = if (s.securingAll) "…" else stringResource(R.string.vehicle_tile_secure_all),
+                        active = s.securingAll,
+                        wide = wide,
+                        affordance = TileAffordance.Instant,
+                        cue = cueInstant,
+                        modifier = m,
+                        onClick = fn,
+                    )
+                }
+            }
+            if (s.hasCarActions && a.onCarActions != null) {
+                add { m, wide ->
+                    SmallTile(
+                        icon = Icons.Filled.Tune,
+                        label = stringResource(R.string.vehicle_tile_car_actions),
+                        active = false,
+                        wide = wide,
+                        affordance = TileAffordance.Sheet,
+                        cue = cueMore,
+                        modifier = m,
+                        onClick = a.onCarActions,
+                    )
+                }
+            }
+            add { m, wide ->
+                SmallTile(
+                    icon = Icons.Filled.FlashOn,
+                    label = stringResource(R.string.vehicle_flash),
+                    active = false,
+                    wide = wide,
+                    affordance = TileAffordance.Instant,
+                    cue = cueInstant,
+                    modifier = m,
+                    onClick = a.onFlash,
+                )
+            }
+            add { m, wide ->
+                SmallTile(
+                    icon = Icons.Filled.Campaign,
+                    label = stringResource(R.string.vehicle_tile_flash_honk),
+                    active = false,
+                    wide = wide,
+                    affordance = TileAffordance.Instant,
+                    cue = cueInstant,
+                    modifier = m,
+                    onClick = a.onFlashHonk,
+                )
+            }
+            if (s.hasFrunk) {
+                add { m, wide ->
+                    SmallTile(
+                        icon = Icons.Filled.Inventory2,
+                        label = stringResource(R.string.vehicle_frunk),
+                        active = false,
+                        wide = wide,
+                        affordance = TileAffordance.Confirm,
+                        cue = cueConfirm,
+                        modifier = m,
+                        onClick = a.onFrunk,
+                    )
+                }
+            }
+            if (s.hasFridge) {
+                add { m, wide ->
+                    SmallTile(
+                        icon = Icons.Filled.Kitchen,
+                        label = stringResource(R.string.vehicle_fridge),
+                        active = s.fridgeOn,
+                        wide = wide,
+                        affordance = TileAffordance.Sheet,
+                        cue = stringResource(if (s.fridgeOn) R.string.vehicle_state_on else R.string.vehicle_fridge_off),
+                        modifier = m,
+                        onClick = a.onFridge,
+                    )
+                }
+            }
         }
-        val rows = (small.size + 3) / 4
-        val perRow = if (rows == 0) 1 else (small.size + rows - 1) / rows
+        val perRow = when {
+            small.size <= 4 -> small.size.coerceAtLeast(1)
+            small.size <= 6 -> 3
+            else -> 4
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             small.chunked(perRow).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,14 +480,14 @@ private fun StudioHeroCard(s: StudioHomeState, onChargeLimit: (Int) -> Unit) {
 
         Box(Modifier.fillMaxWidth()) {
             when {
-                s.loading -> Box(Modifier.fillMaxWidth().aspectRatio(2f), contentAlignment = Alignment.Center) {
+                s.loading -> Box(Modifier.fillMaxWidth().aspectRatio(2.25f), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(30.dp), color = Brand.muted, strokeWidth = 3.dp)
                 }
                 s.hero3d -> Hero3d(s.model.key, s.paint.color, s.heroStatus, s.heroFx)
                 else -> {
                     // No rendered pack for this model: the press picture, as the classic look shows it.
                     val bmp = rememberAssetBitmap(s.model.renderAsset)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(2f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).aspectRatio(2.25f), contentAlignment = Alignment.Center) {
                         if (bmp != null) Image(bitmap = bmp, contentDescription = s.model.displayName, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -580,23 +734,23 @@ private fun SlideToLock(locked: Boolean, busy: Boolean, onToggle: () -> Unit) {
     ) {
         val progress = (drag.value / travel).coerceIn(0f, 1f)
         Row(
-            Modifier.fillMaxSize().padding(start = 71.dp, end = 20.dp).alpha(1f - progress * 0.85f),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxSize().padding(start = 66.dp, end = 14.dp).alpha(1f - progress * 0.85f),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(stringResource(if (locked) R.string.vehicle_status_locked else R.string.vehicle_status_unlocked),
-                fontFamily = Brand.display, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = on, maxLines = 1, softWrap = false)
+                fontFamily = Brand.display, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = on, maxLines = 1, softWrap = false)
             // The hint takes what is left and gives way first when space is short.
             Text(stringResource(if (locked) R.string.vehicle_slide_to_unlock else R.string.vehicle_slide_to_lock),
-                fontSize = 13.sp, color = on.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 12.5.sp, color = on.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             Row {
                 listOf(0.35f, 0.65f, 1f).forEach { a ->
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = on.copy(alpha = a),
-                        modifier = Modifier.width(11.dp).height(20.dp))
+                        modifier = Modifier.width(10.dp).height(18.dp))
                 }
             }
             Icon(if (locked) Icons.Filled.LockOpen else Icons.Filled.Lock, null, tint = on.copy(alpha = 0.55f),
-                modifier = Modifier.padding(start = 6.dp).size(20.dp))
+                modifier = Modifier.padding(start = 4.dp).size(19.dp))
         }
         Box(
             Modifier.align(Alignment.CenterStart).padding(horizontal = 5.dp)
@@ -615,7 +769,9 @@ private fun SlideToLock(locked: Boolean, busy: Boolean, onToggle: () -> Unit) {
 @Composable
 private fun BigTile(
     icon: ImageVector, title: String, subtitle: String, status: String, statusColor: Color,
-    active: Boolean, activeColor: Color, onActive: Color, modifier: Modifier = Modifier, onClick: () -> Unit,
+    active: Boolean, activeColor: Color, onActive: Color,
+    affordance: TileAffordance = TileAffordance.Sheet,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(22.dp)
     Column(
@@ -623,7 +779,7 @@ private fun BigTile(
             .background(if (active) Brand.tint(activeColor) else Brand.surface)
             .border(1.dp, if (active) activeColor else Brand.cardBorder, shape)
             .clickable(onClick = onClick).padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Top,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(if (active) activeColor else Brand.surface2), contentAlignment = Alignment.Center) {
@@ -632,18 +788,50 @@ private fun BigTile(
             Text(status, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusColor, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
-        Spacer(Modifier.height(10.dp))      // never let a two-line sub-title touch the icon row
+        Spacer(Modifier.height(12.dp))      // consistent title baseline across 1-line and 2-line sibling tiles
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = Brand.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 12.5.sp, lineHeight = 16.sp, color = Brand.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    title,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Brand.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (affordance == TileAffordance.Sheet) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = Brand.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = Brand.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun SmallTile(icon: ImageVector, label: String, active: Boolean, wide: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SmallTile(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    wide: Boolean,
+    affordance: TileAffordance = TileAffordance.Instant,
+    cue: String? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(18.dp)
     val tint = if (active) Brand.accent else Brand.text
+    val cueColor = when (affordance) {
+        TileAffordance.Confirm -> Brand.energy.copy(alpha = 0.85f)
+        TileAffordance.Sheet -> Brand.accent.copy(alpha = 0.85f)
+        TileAffordance.Instant -> Brand.muted
+    }
     if (wide) {
         // Half the row or more to itself: icon and label side by side.
         Row(
@@ -656,21 +844,62 @@ private fun SmallTile(icon: ImageVector, label: String, active: Boolean, wide: B
             Box(Modifier.size(34.dp).clip(CircleShape).background(if (active) Brand.accent else Brand.surface2), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = if (active) Brand.onAccent else Brand.text, modifier = Modifier.size(19.dp))
             }
-            AutoSizeText(label, color = tint, maxFontSize = 14.sp, minFontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                AutoSizeText(label, color = tint, maxFontSize = 14.sp, minFontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
+                if (cue != null) {
+                    Text(cue, fontSize = 10.5.sp, color = cueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (affordance == TileAffordance.Sheet) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.muted, modifier = Modifier.size(18.dp))
+            }
         }
         return
     }
-    Column(
-        modifier.heightIn(min = 64.dp).clip(shape)
+    Box(
+        modifier.heightIn(min = 72.dp).clip(shape)
             .background(if (active) Brand.tint(Brand.accent) else Brand.surface)
             .border(1.dp, if (active) Brand.accent else Brand.cardBorder, shape)
-            .clickable(onClick = onClick).padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
     ) {
-        Icon(icon, null, tint = if (active) Brand.accent else Brand.text, modifier = Modifier.size(20.dp))
-        AutoSizeText(label, color = if (active) Brand.accent else Brand.text, maxFontSize = 11.5.sp, minFontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+        if (affordance == TileAffordance.Sheet) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Brand.muted,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 2.dp)
+                    .size(14.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        ) {
+            Icon(icon, null, tint = if (active) Brand.accent else Brand.text, modifier = Modifier.size(20.dp))
+            AutoSizeText(
+                label,
+                color = if (active) Brand.accent else Brand.text,
+                maxFontSize = 11.5.sp,
+                minFontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (cue != null) {
+                AutoSizeText(
+                    cue,
+                    color = cueColor,
+                    maxFontSize = 9.5.sp,
+                    minFontSize = 8.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
