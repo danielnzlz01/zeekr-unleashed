@@ -179,21 +179,46 @@ fun SecurityScreen(
     val onVisitor: (Boolean) -> Unit = { on -> pinFor = if (on) Command.VISITOR_ON else Command.VISITOR_OFF }
 
     if (Brand.isStudio) {
-        StudioSecurity(
-            StudioSecurityState(sentry = sentry, owner = owner, gloveboxLocked = gloveboxLocked, visitor = visitor),
-            StudioSecurityActions(
-                onSentry = onSentry, onGlovebox = onGlovebox, onVisitor = onVisitor,
-                onJourney = { showJourney = true }, onCarSharing = { showShare = true },
-            ),
-            modifier,
-        ) {
-            SentryAutoArmSection(deps)
-            com.openzeekr.app.btautosentry.BtAutoSentrySection(deps)
-            com.openzeekr.app.parkgate.ValetModeSection(deps, snackbar)
-            if (includeCameraAndDeterrence) {
-                com.openzeekr.app.sentryntfy.SentryNtfySection(deps, snackbar)
-                com.openzeekr.app.carbridge.SentryDeterrenceSection(snackbar)
+        val secState = StudioSecurityState(sentry = sentry, owner = owner, gloveboxLocked = gloveboxLocked, visitor = visitor)
+        val secActions = StudioSecurityActions(
+            onSentry = onSentry, onGlovebox = onGlovebox, onVisitor = onVisitor,
+            onJourney = { showJourney = true }, onCarSharing = { showShare = true },
+        )
+        if (!includeCameraAndDeterrence) {
+            StudioSecurity(secState, secActions, modifier, showPageHeader = false, includeAccessAndLinks = false) {
+                SentryAutoArmSection(deps)
+                com.openzeekr.app.btautosentry.BtAutoSentrySection(deps)
+                com.openzeekr.app.parkgate.ValetModeSection(deps, snackbar)
             }
+        } else {
+            com.openzeekr.app.foldable.FoldableTwoPaneSplit(
+                leftWeight = 0.50f,
+                rightWeight = 0.50f,
+                leftContent = { leftMod ->
+                    StudioSecurity(secState, secActions, leftMod, showPageHeader = false, includeAccessAndLinks = false) {
+                        SentryAutoArmSection(deps)
+                        com.openzeekr.app.btautosentry.BtAutoSentrySection(deps)
+                        com.openzeekr.app.parkgate.ValetModeSection(deps, snackbar)
+                    }
+                },
+                rightContent = { rightMod ->
+                    StudioPage(rightMod) {
+                        com.openzeekr.app.sentryntfy.SentryNtfySection(deps, snackbar)
+                        com.openzeekr.app.carbridge.SentryDeterrenceSection(snackbar)
+                        StudioSecurityAccessAndLinks(secState, secActions)
+                    }
+                },
+                fallbackSinglePane = { singleMod ->
+                    StudioSecurity(secState, secActions, singleMod, showPageHeader = false, includeAccessAndLinks = true) {
+                        SentryAutoArmSection(deps)
+                        com.openzeekr.app.btautosentry.BtAutoSentrySection(deps)
+                        com.openzeekr.app.parkgate.ValetModeSection(deps, snackbar)
+                        com.openzeekr.app.sentryntfy.SentryNtfySection(deps, snackbar)
+                        com.openzeekr.app.carbridge.SentryDeterrenceSection(snackbar)
+                    }
+                },
+                modifier = modifier,
+            )
         }
     } else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Label(stringResource(R.string.sec_header))

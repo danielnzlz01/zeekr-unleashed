@@ -88,41 +88,59 @@ internal class StudioSecurityActions(
  * and draws itself with [StudioSentryAutoArm].
  */
 @Composable
-internal fun StudioSecurity(s: StudioSecurityState, a: StudioSecurityActions, modifier: Modifier = Modifier, autoArm: @Composable () -> Unit) {
+internal fun StudioSecurity(
+    s: StudioSecurityState,
+    a: StudioSecurityActions,
+    modifier: Modifier = Modifier,
+    showPageHeader: Boolean = false,
+    includeAccessAndLinks: Boolean = true,
+    autoArm: @Composable () -> Unit,
+) {
     StudioPage(modifier) {
-        StudioPageHeader(stringResource(R.string.nav_tab_security), stringResource(R.string.sec_studio_subtitle)) {
-            StudioPill(stringResource(if (s.sentry) R.string.sec_armed else R.string.sec_off), if (s.sentry) Brand.good else Brand.muted)
+        if (showPageHeader) {
+            StudioPageHeader(stringResource(R.string.nav_tab_security), stringResource(R.string.sec_studio_subtitle))
         }
 
         SentryCard(s.sentry) { a.onSentry(!s.sentry) }
         autoArm()
 
-        // Owner only: a shared account is refused these by the server.
-        if (s.owner) {
-            StudioCard {
-                StudioCardTitle(stringResource(R.string.sec_studio_access_title), stringResource(R.string.sec_studio_access_hint))
-                StudioSwitchRow(
-                    stringResource(R.string.sec_glovebox_lock), s.gloveboxLocked,
-                    subtitle = stringResource(if (s.gloveboxLocked) R.string.sec_glovebox_locked_sub else R.string.sec_glovebox_unlocked_sub),
-                    icon = Icons.Filled.Inventory2, onCheckedChange = a.onGlovebox,
-                )
-                StudioDivider()
-                StudioSwitchRow(
-                    stringResource(R.string.sec_visitor_mode), s.visitor, subtitle = stringResource(R.string.sec_visitor_sub),
-                    icon = Icons.Filled.Person, onCheckedChange = a.onVisitor,
-                )
-            }
-            StudioCard {
-                StudioNavRow(stringResource(R.string.sec_journey_log), subtitle = stringResource(R.string.sec_journey_sub),
-                    icon = Icons.Filled.Timeline, onClick = a.onJourney)
-                StudioDivider()
-                StudioNavRow(stringResource(R.string.sec_car_sharing), subtitle = stringResource(R.string.sec_car_sharing_sub),
-                    icon = Icons.Filled.Group, onClick = a.onCarSharing)
-            }
+        if (includeAccessAndLinks) {
+            StudioSecurityAccessAndLinks(s, a)
         }
-
-        StudioNote(stringResource(R.string.sec_send_to_car_note), icon = Icons.Filled.Share)
     }
+}
+
+@Composable
+internal fun StudioSecurityAccessAndLinks(
+    s: StudioSecurityState,
+    a: StudioSecurityActions,
+) {
+    // Owner only: a shared account is refused these by the server.
+    if (s.owner) {
+        StudioCard {
+            StudioCardTitle(stringResource(R.string.sec_studio_access_title), stringResource(R.string.sec_studio_access_hint))
+            val pinBadge = stringResource(R.string.sec_pin_badge)
+            StudioSwitchRow(
+                stringResource(R.string.sec_glovebox_lock), s.gloveboxLocked,
+                subtitle = stringResource(if (s.gloveboxLocked) R.string.sec_glovebox_locked_sub else R.string.sec_glovebox_unlocked_sub),
+                icon = Icons.Filled.Inventory2, badge = pinBadge, onCheckedChange = a.onGlovebox,
+            )
+            StudioDivider()
+            StudioSwitchRow(
+                stringResource(R.string.sec_visitor_mode), s.visitor, subtitle = stringResource(R.string.sec_visitor_sub),
+                icon = Icons.Filled.Person, badge = pinBadge, onCheckedChange = a.onVisitor,
+            )
+        }
+        StudioCard {
+            StudioNavRow(stringResource(R.string.sec_journey_log), subtitle = stringResource(R.string.sec_journey_sub),
+                icon = Icons.Filled.Timeline, onClick = a.onJourney)
+            StudioDivider()
+            StudioNavRow(stringResource(R.string.sec_car_sharing), subtitle = stringResource(R.string.sec_car_sharing_sub),
+                icon = Icons.Filled.Group, onClick = a.onCarSharing)
+        }
+    }
+
+    StudioNote(stringResource(R.string.sec_send_to_car_note), icon = Icons.Filled.Share)
 }
 
 /** The lead card: the Sentry state as the big word, in its colour, and the round arm / disarm button. */

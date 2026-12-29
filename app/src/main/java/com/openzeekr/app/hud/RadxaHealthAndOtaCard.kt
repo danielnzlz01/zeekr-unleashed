@@ -144,26 +144,8 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
                     )
                 }
             }
-        } else {
-            Text(
-                text = stringResource(R.string.whud_radxa_offline_hint),
-                fontSize = 11.5.sp,
-                color = Brand.muted,
-            )
         }
-
         val saved = savedUpdate
-        Text(
-            text = if (saved != null) {
-                stringResource(R.string.whud_radxa_saved_fmt, saved.releaseTag, saved.shortSha, saved.sizeMbText)
-            } else {
-                stringResource(R.string.whud_radxa_saved_none)
-            },
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (saved != null) Brand.accent else Brand.muted,
-        )
-
         val logsSnap = savedLogs
         if (logsSnap != null) {
             Text(
@@ -174,136 +156,154 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
             )
         }
 
-        if (Brand.isStudio) StudioDivider()
-
-        // Button 1: Download latest Radxa update to phone (for offline garage transfer later)
-        OutlinedButton(
-            onClick = {
-                if (busyAction != null) return@OutlinedButton
-                busyAction = "download"
-                outputMessage = "Checking GitHub for latest Radxa build…"
-                scope.launch {
-                    val res = RadxaOtaManager.downloadLatestToPhone(ctx) { step ->
-                        outputMessage = step
-                    }
-                    busyAction = null
-                    savedUpdate = RadxaOtaManager.getSavedUpdate(ctx)
-                    res.onSuccess { dl ->
-                        outputMessage = if (dl.alreadyLatest) {
-                            "Phone already has latest Radxa build (${dl.saved.shortSha} · ${dl.saved.sizeMbText})."
-                        } else {
-                            "Downloaded ${dl.saved.releaseName} (${dl.saved.shortSha} · ${dl.saved.sizeMbText}) to phone."
-                        }
-                    }.onFailure { err ->
-                        outputMessage = "Download failed: ${err.message}"
-                    }
-                }
-            },
-            enabled = busyAction == null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                if (busyAction == "download") stringResource(R.string.whud_radxa_btn_downloading)
-                else stringResource(R.string.whud_radxa_btn_download),
-            )
+        val toolsSummary = if (saved != null) {
+            stringResource(R.string.whud_radxa_summary_ready_fmt, saved.releaseTag)
+        } else {
+            stringResource(R.string.whud_radxa_summary_none)
         }
-
-        // Button 2: Transfer saved update to Radxa over 5 GHz Wi-Fi (100% offline-safe) & auto-delete
-        OutlinedButton(
-            onClick = {
-                if (busyAction != null) return@OutlinedButton
-                busyAction = "transfer"
-                outputMessage = "Preparing offline transfer to Radxa…"
-                scope.launch {
-                    val res = RadxaOtaManager.transferSavedToRadxa(ctx) { step ->
-                        outputMessage = step
-                    }
-                    busyAction = null
-                    savedUpdate = RadxaOtaManager.getSavedUpdate(ctx)
-                    status = RadxaBridgeClient.fetchStatus(ctx).getOrNull()
-                    res.onSuccess { tr ->
-                        outputMessage = tr.message
-                    }.onFailure { err ->
-                        outputMessage = "Transfer failed: ${err.message}"
-                    }
-                }
-            },
-            enabled = busyAction == null,
-            modifier = Modifier.fillMaxWidth(),
+        com.openzeekr.app.ui.PersistentCollapsibleDrawer(
+            storageKey = com.openzeekr.app.ui.UiCollapseStore.KEY_AA_WHUD_RADXA,
+            title = stringResource(R.string.whud_radxa_tools_title),
+            summary = toolsSummary,
+            defaultExpanded = online || saved != null,
+            summaryColor = if (saved != null) Brand.accent else Brand.muted,
         ) {
-            Text(
-                if (busyAction == "transfer") stringResource(R.string.whud_radxa_btn_transferring)
-                else stringResource(R.string.whud_radxa_btn_transfer),
-            )
-        }
-
-        // Button 3: Pull Radxa logs & status to phone (auto-attached to next Debug Bundle upload)
-        OutlinedButton(
-            onClick = {
-                if (busyAction != null) return@OutlinedButton
-                busyAction = "pull_logs"
-                outputMessage = "Pulling status & logs from Radxa (10.0.0.1:8765)…"
-                scope.launch {
-                    val res = RadxaBridgeClient.pullAndSaveLogsToPhone(ctx)
-                    busyAction = null
-                    savedLogs = RadxaBridgeClient.loadSavedLogsSnapshot(ctx)
-                    res.onSuccess { snap ->
-                        status = snap.status
-                        outputMessage = "Saved Radxa logs (${snap.lineCount} lines, v${snap.status.version}) to phone — will attach automatically on next Upload Debug Bundle."
-                    }.onFailure { err ->
-                        outputMessage = "Pull logs failed: ${err.message}"
-                    }
-                }
-            },
-            enabled = busyAction == null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                if (busyAction == "pull_logs") stringResource(R.string.whud_radxa_btn_pulling_logs)
-                else stringResource(R.string.whud_radxa_btn_pull_logs),
-            )
-        }
-
-        // Quick manual refresh button for live temp/stats
-        OutlinedButton(
-            onClick = {
-                if (busyAction != null) return@OutlinedButton
-                refreshStatus(showFailure = true)
-            },
-            enabled = busyAction == null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.whud_radxa_refresh))
-        }
-
-        if (outputMessage.isNotBlank()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brand.surface2)
-                    .padding(10.dp),
-            ) {
+            if (saved != null) {
                 Text(
-                    text = outputMessage,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = Brand.muted,
+                    text = stringResource(R.string.whud_radxa_saved_fmt, saved.releaseTag, saved.shortSha, saved.sizeMbText),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Brand.accent,
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.openzeekr.app.ui.StudioButton(
+                    text = if (busyAction == "download") stringResource(R.string.whud_radxa_btn_downloading)
+                    else stringResource(R.string.whud_radxa_btn_download_short),
+                    modifier = Modifier.weight(1f),
+                    style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    busy = busyAction == "download",
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        busyAction = "download"
+                        outputMessage = "Checking GitHub for latest Radxa build…"
+                        scope.launch {
+                            val res = RadxaOtaManager.downloadLatestToPhone(ctx) { step ->
+                                outputMessage = step
+                            }
+                            busyAction = null
+                            savedUpdate = RadxaOtaManager.getSavedUpdate(ctx)
+                            res.onSuccess { dl ->
+                                outputMessage = if (dl.alreadyLatest) {
+                                    "Phone already has latest Radxa build (${dl.saved.shortSha} · ${dl.saved.sizeMbText})."
+                                } else {
+                                    "Downloaded ${dl.saved.releaseName} (${dl.saved.shortSha} · ${dl.saved.sizeMbText}) to phone."
+                                }
+                            }.onFailure { err ->
+                                outputMessage = "Download failed: ${err.message}"
+                            }
+                        }
+                    },
+                )
+                com.openzeekr.app.ui.StudioButton(
+                    text = if (busyAction == "transfer") stringResource(R.string.whud_radxa_btn_transferring)
+                    else stringResource(R.string.whud_radxa_btn_transfer_short),
+                    modifier = Modifier.weight(1f),
+                    style = if (saved != null) com.openzeekr.app.ui.StudioButtonStyle.Primary else com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    busy = busyAction == "transfer",
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        busyAction = "transfer"
+                        outputMessage = "Preparing offline transfer to Radxa…"
+                        scope.launch {
+                            val res = RadxaOtaManager.transferSavedToRadxa(ctx) { step ->
+                                outputMessage = step
+                            }
+                            busyAction = null
+                            savedUpdate = RadxaOtaManager.getSavedUpdate(ctx)
+                            status = RadxaBridgeClient.fetchStatus(ctx).getOrNull()
+                            res.onSuccess { tr ->
+                                outputMessage = tr.message
+                            }.onFailure { err ->
+                                outputMessage = "Transfer failed: ${err.message}"
+                            }
+                        }
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.openzeekr.app.ui.StudioButton(
+                    text = if (busyAction == "pull_logs") stringResource(R.string.whud_radxa_btn_pulling_logs)
+                    else stringResource(R.string.whud_radxa_btn_logs_short),
+                    modifier = Modifier.weight(1f),
+                    style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    busy = busyAction == "pull_logs",
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        busyAction = "pull_logs"
+                        outputMessage = "Pulling status & logs from Radxa (10.0.0.1:8765)…"
+                        scope.launch {
+                            val res = RadxaBridgeClient.pullAndSaveLogsToPhone(ctx)
+                            busyAction = null
+                            savedLogs = RadxaBridgeClient.loadSavedLogsSnapshot(ctx)
+                            res.onSuccess { snap ->
+                                status = snap.status
+                                outputMessage = "Saved Radxa logs (${snap.lineCount} lines, v${snap.status.version}) to phone — will attach automatically on next Upload Debug Bundle."
+                            }.onFailure { err ->
+                                outputMessage = "Pull logs failed: ${err.message}"
+                            }
+                        }
+                    },
+                )
+                com.openzeekr.app.ui.StudioButton(
+                    text = stringResource(R.string.whud_radxa_btn_refresh_short),
+                    modifier = Modifier.weight(1f),
+                    style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        refreshStatus(showFailure = true)
+                    },
+                )
+            }
+
+            if (outputMessage.isNotBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brand.surface2)
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        text = outputMessage,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = Brand.muted,
+                    )
+                }
             }
         }
     }
 
     if (Brand.isStudio) {
         StudioCard(modifier = modifier) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                StudioCardTitle(stringResource(R.string.whud_radxa_device_title))
-                StudioPill(text = pillLabel, color = pillColor)
-            }
+            StudioCardTitle(
+                title = stringResource(R.string.whud_radxa_title_clean),
+                hint = if (status == null) stringResource(R.string.whud_radxa_offline_short) else null,
+                trailing = { StudioPill(text = pillLabel, color = pillColor) },
+            )
             content()
         }
     } else {
@@ -313,8 +313,15 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                SectionHeader(stringResource(R.string.whud_radxa_device_title))
+                SectionHeader(stringResource(R.string.whud_radxa_title_clean))
                 StudioPill(text = pillLabel, color = pillColor)
+            }
+            if (status == null) {
+                Text(
+                    text = stringResource(R.string.whud_radxa_offline_short),
+                    fontSize = 11.5.sp,
+                    color = Brand.muted,
+                )
             }
             content()
         }

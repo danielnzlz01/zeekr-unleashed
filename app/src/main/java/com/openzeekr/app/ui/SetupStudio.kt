@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
@@ -312,12 +313,23 @@ private fun KeyPassiveCard(s: StudioKeyState, a: StudioKeyActions) {
                 StudioStat(stringResource(R.string.setup_studio_calib_far), stringResource(R.string.setup_studio_dbm, s.calibFar), Modifier.weight(1f))
             }
             KeyButtonPair {
-                StudioButton(stringResource(R.string.setup_recalibrate), Modifier.weight(1f).fillMaxHeight(), StudioButtonStyle.Tonal, onClick = a.onCalibrate)
+                StudioButton(
+                    stringResource(R.string.setup_recalibrate),
+                    Modifier.weight(1f).fillMaxHeight(),
+                    StudioButtonStyle.Tonal,
+                    trailingIcon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    onClick = a.onCalibrate,
+                )
                 StudioButton(stringResource(R.string.setup_reset), Modifier.weight(1f).fillMaxHeight(), StudioButtonStyle.Danger, onClick = a.onResetCalibration)
             }
         } else {
             StudioNote(stringResource(R.string.setup_calib_needed), color = Brand.energy)
-            StudioButton(stringResource(R.string.setup_calibrate_btn), Modifier.fillMaxWidth(), onClick = a.onCalibrate)
+            StudioButton(
+                stringResource(R.string.setup_calibrate_btn),
+                Modifier.fillMaxWidth(),
+                trailingIcon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                onClick = a.onCalibrate,
+            )
         }
         Text(stringResource(R.string.setup_proximity_footnote), fontSize = 12.sp, color = Brand.muted)
     }

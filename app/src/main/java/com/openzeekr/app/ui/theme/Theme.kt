@@ -115,14 +115,14 @@ private val ClassicDark = Palette(
 private val StudioDark = Palette(
     style = AppStyle.STUDIO, dark = true,
     bg = Color(0xFF0C0F12), surface = Color(0xFF14181C), surface2 = Color(0xFF1C2227), surface3 = Color(0xFF232B31),
-    line = Color(0xFF2A3238), text = Color(0xFFEAEEF1), muted = Color(0xFF9AA6AD), faint = Color(0xFF5E696F),
+    line = Color(0xFF232B32), text = Color(0xFFEAEEF1), muted = Color(0xFF9AA6AD), faint = Color(0xFF5E696F),
     accent = Color(0xFF5AA9FF), onAccent = Color(0xFF07121F),
     energy = Color(0xFFF5B740), onEnergy = Color(0xFF2A1E00),
     good = Color(0xFF46D8A0), onGood = Color(0xFF00251A),
     crit = Color(0xFFFF6B6B), onCrit = Color(0xFF2A0A0A),
     neon = Color(0xFF31E08A),
     strong = Color(0xFFEAEEF1), onStrong = Color(0xFF0C0F12),
-    heroCard = Color(0xFF14181C), cardBorder = Color(0xFF2A3238),
+    heroCard = Color(0xFF14181C), cardBorder = Color(0xFF1E252B),
     lockThumb = Color(0xFF46D8A0), onLockThumb = Color(0xFF00251A),
 )
 

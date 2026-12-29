@@ -120,6 +120,7 @@ class UiCollapseStore private constructor(private val prefs: SharedPreferences) 
         const val KEY_SEC_NTFY_GALLERY = "sec_ntfy_gallery"
         const val KEY_AA_WHAT_IT_DOES = "aa_what_it_does"
         const val KEY_AA_SETUP_CARD = "aa_setup_card"
+        const val KEY_AA_WHUD_STREAM = "aa_whud_stream"
         const val KEY_AA_WHUD_GEOM = "aa_whud_geom"
         const val KEY_AA_WHUD_VISUAL = "aa_whud_visual"
         const val KEY_AA_WHUD_RADXA = "aa_whud_radxa"
@@ -195,15 +196,17 @@ fun CollapsibleDrawerShell(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(Brand.surface2)
-                .border(
-                    1.dp,
-                    if (expanded) Brand.accent.copy(alpha = 0.45f) else Brand.cardBorder,
-                    RoundedCornerShape(12.dp),
+                .then(
+                    if (expanded) {
+                        Modifier.border(1.dp, Brand.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    },
                 )
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

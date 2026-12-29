@@ -97,7 +97,11 @@ internal class SettingsField(
  * is in SettingsStudio.kt.
  */
 @Composable
-fun SettingsScreen(deps: Deps, modifier: Modifier = Modifier) {
+internal fun SettingsScreen(
+    deps: Deps,
+    modifier: Modifier = Modifier,
+    section: SettingsSection = SettingsSection.ALL,
+) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val store = deps.config
@@ -333,6 +337,7 @@ fun SettingsScreen(deps: Deps, modifier: Modifier = Modifier) {
                 }
             },
             logViewer = { LogViewer() },
+            section = section,
         )
     } else Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),

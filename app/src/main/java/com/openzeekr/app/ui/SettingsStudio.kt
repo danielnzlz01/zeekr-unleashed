@@ -103,6 +103,14 @@ internal class StudioSettingsActions(
     val onCheckUpdates: () -> Unit,
 )
 
+internal enum class SettingsSection {
+    ALL,
+    ACCOUNT,
+    APPEARANCE,
+    INTEGRATIONS,
+    DIAGNOSTICS,
+}
+
 /**
  * The page. [appearance], [region], [secrets] and [logViewer] are the parts that keep their own state in
  * SettingsScreen (the theme tiles, the region card, the two cards of a clean build, the live log); [secrets]
@@ -117,130 +125,138 @@ internal fun StudioSettingsPage(
     region: @Composable () -> Unit,
     secrets: (@Composable () -> Unit)?,
     logViewer: @Composable () -> Unit,
+    showPageHeader: Boolean = false,
+    section: SettingsSection = SettingsSection.ALL,
 ) {
     fun statusFor(area: SettingsStatusArea): String? = s.status.takeIf { s.statusArea == area && it.isNotBlank() }
+    val showAll = section == SettingsSection.ALL
 
     StudioPage(modifier) {
-        StudioPageHeader(stringResource(R.string.nav_tab_settings), s.accountTitle)
+        if (showPageHeader) {
+            StudioPageHeader(stringResource(R.string.nav_tab_settings))
+        }
 
         // ---- account ----
-        StudioCard {
-            if (s.loggedIn) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(Brand.tint(Brand.accent)).border(1.dp, Brand.accent, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (s.initial != null) Text("${s.initial}", fontFamily = Brand.display, fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                            color = Brand.accent, maxLines = 1)
-                        else Icon(Icons.Filled.Person, null, tint = Brand.accent, modifier = Modifier.size(24.dp))
+        if (showAll || section == SettingsSection.ACCOUNT) {
+            StudioCard {
+                if (s.loggedIn) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(Brand.tint(Brand.accent)).border(1.dp, Brand.accent, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (s.initial != null) Text("${s.initial}", fontFamily = Brand.display, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                                color = Brand.accent, maxLines = 1)
+                            else Icon(Icons.Filled.Person, null, tint = Brand.accent, modifier = Modifier.size(24.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(s.accountTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Brand.text, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(s.accountLine, fontSize = 12.5.sp, color = Brand.muted)
+                        }
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(s.accountTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Brand.text, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis)
-                        Text(s.accountLine, fontSize = 12.5.sp, color = Brand.muted)
-                    }
-                }
-                statusFor(SettingsStatusArea.Account)?.let { StatusNote(it) }
-                StudioButton(stringResource(R.string.settings_check_for_shared_cars), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal,
-                    onClick = a.onCheckSharedCars)
-                StudioButton(stringResource(R.string.settings_sign_out), Modifier.fillMaxWidth(), StudioButtonStyle.Danger, onClick = a.onSignOut)
-            } else {
-                StudioCardTitle(stringResource(R.string.settings_sign_in), s.accountLine)
-                LoginField(s.email, a.onEmail, LoginFieldKind.Email, Modifier.fillMaxWidth())
-                LoginField(s.password, a.onPassword, LoginFieldKind.Password, Modifier.fillMaxWidth(), onDone = a.onSignIn)
-                statusFor(SettingsStatusArea.Account)?.let { StatusNote(it) }
-                StudioButton(s.signInLabel, Modifier.fillMaxWidth(), enabled = s.canSignIn || s.signingIn, busy = s.signingIn, onClick = a.onSignIn)
-            }
-        }
-
-        // ---- appearance ----
-        StudioCard {
-            StudioCardTitle(stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_hint))
-            appearance()
-        }
-
-        // ---- units ----
-        StudioCard {
-            StudioCardTitle(stringResource(R.string.settings_units))
-            s.units.forEach { u ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(u.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand.muted)
-                    StudioSegmented(u.options.map { it.second }, u.selectedIndex) { i -> u.onSelect(u.options[i].first) }
+                    statusFor(SettingsStatusArea.Account)?.let { StatusNote(it) }
+                    StudioButton(stringResource(R.string.settings_check_for_shared_cars), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal,
+                        onClick = a.onCheckSharedCars)
+                    StudioButton(stringResource(R.string.settings_sign_out), Modifier.fillMaxWidth(), StudioButtonStyle.Danger, onClick = a.onSignOut)
+                } else {
+                    StudioCardTitle(stringResource(R.string.settings_sign_in), s.accountLine)
+                    LoginField(s.email, a.onEmail, LoginFieldKind.Email, Modifier.fillMaxWidth())
+                    LoginField(s.password, a.onPassword, LoginFieldKind.Password, Modifier.fillMaxWidth(), onDone = a.onSignIn)
+                    statusFor(SettingsStatusArea.Account)?.let { StatusNote(it) }
+                    StudioButton(s.signInLabel, Modifier.fillMaxWidth(), enabled = s.canSignIn || s.signingIn, busy = s.signingIn, onClick = a.onSignIn)
                 }
             }
         }
 
-        region()
-        secrets?.invoke()
+        // ---- appearance & units ----
+        if (showAll || section == SettingsSection.APPEARANCE) {
+            StudioCard {
+                StudioCardTitle(stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_hint))
+                appearance()
+            }
 
-        // ---- logs and diagnostics ----
-        StudioCard {
-            val diagSummary = stringResource(
-                R.string.settings_diag_drawer_summary_fmt,
-                stringResource(if (s.logHttp) R.string.telemetry_on else R.string.telemetry_off),
-                stringResource(if (s.logBle) R.string.telemetry_on else R.string.telemetry_off),
-            )
-            PersistentCollapsibleDrawer(
-                storageKey = UiCollapseStore.KEY_SETTINGS_DIAGNOSTICS,
-                title = stringResource(R.string.settings_studio_diagnostics),
-                summary = diagSummary,
-                defaultExpanded = s.logHttp || s.logBle,
-                summaryColor = if (s.logHttp || s.logBle) Brand.accent else Brand.muted,
+            StudioCard {
+                StudioCardTitle(stringResource(R.string.settings_units))
+                s.units.forEach { u ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(u.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand.muted)
+                        StudioSegmented(u.options.map { it.second }, u.selectedIndex) { i -> u.onSelect(u.options[i].first) }
+                    }
+                }
+            }
+        }
+
+        // ---- region, integrations & secrets ----
+        if (showAll || section == SettingsSection.INTEGRATIONS) {
+            region()
+            secrets?.invoke()
+        }
+
+        // ---- logs, diagnostics, about & developer ----
+        if (showAll || section == SettingsSection.DIAGNOSTICS) {
+            StudioCard {
+                val diagSummary = stringResource(
+                    R.string.settings_diag_drawer_summary_fmt,
+                    stringResource(if (s.logHttp) R.string.telemetry_on else R.string.telemetry_off),
+                    stringResource(if (s.logBle) R.string.telemetry_on else R.string.telemetry_off),
+                )
+                PersistentCollapsibleDrawer(
+                    storageKey = UiCollapseStore.KEY_SETTINGS_DIAGNOSTICS,
+                    title = stringResource(R.string.settings_studio_diagnostics),
+                    summary = diagSummary,
+                    defaultExpanded = s.logHttp || s.logBle,
+                    summaryColor = if (s.logHttp || s.logBle) Brand.accent else Brand.muted,
+                ) {
+                    StudioSwitchRow(stringResource(R.string.settings_http_logging), s.logHttp,
+                        subtitle = stringResource(R.string.settings_http_logging_desc), onCheckedChange = a.onHttpLogging)
+                    StudioSwitchRow(stringResource(R.string.settings_ble_logging), s.logBle,
+                        subtitle = stringResource(R.string.settings_ble_logging_desc), onCheckedChange = a.onBleLogging)
+                    if (s.logHttp || s.logBle) logViewer()
+                    StudioDivider()
+                    StudioButton(stringResource(R.string.settings_ping_vehicle_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = a.onPing)
+                    StudioButton(stringResource(R.string.settings_ccc_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = a.onCcc)
+                }
+                statusFor(SettingsStatusArea.Diagnostics)?.let { StatusNote(it) }
+            }
+
+            StudioCard {
+                StudioCardTitle(stringResource(R.string.settings_about))
+                if (s.updateVersion != null) StudioRow(
+                    stringResource(R.string.settings_update_available),
+                    subtitle = stringResource(R.string.settings_update_download, s.updateVersion),
+                    icon = Icons.Filled.Download, iconTint = Brand.accent, titleColor = Brand.accent, onClick = a.onOpenUpdate,
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.faint, modifier = Modifier.size(22.dp)) }
+                StudioButton(stringResource(R.string.settings_check_updates_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = a.onCheckUpdates)
+                statusFor(SettingsStatusArea.About)?.let { StatusNote(it) }
+                Text(stringResource(R.string.settings_about_blurb), fontSize = 13.sp, color = Brand.muted)
+                Text(stringResource(R.string.settings_credits), fontSize = 12.5.sp, color = Brand.muted)
+            }
+
+            // ---- version: ten taps turn developer mode on ----
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = a.onVersionTap).heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
-                StudioSwitchRow(stringResource(R.string.settings_http_logging), s.logHttp,
-                    subtitle = stringResource(R.string.settings_http_logging_desc), onCheckedChange = a.onHttpLogging)
-                StudioSwitchRow(stringResource(R.string.settings_ble_logging), s.logBle,
-                    subtitle = stringResource(R.string.settings_ble_logging_desc), onCheckedChange = a.onBleLogging)
-                if (s.logHttp || s.logBle) logViewer()
+                Text(stringResource(R.string.settings_studio_version_line, s.version), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = Brand.muted, textAlign = TextAlign.Center)
+                Text(s.build, fontSize = 12.sp, color = Brand.muted, textAlign = TextAlign.Center)
+                Text(statusFor(SettingsStatusArea.Developer).orEmpty(), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Brand.accent,
+                    textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+
+            if (s.devMode) StudioCard {
+                StudioCardTitle(stringResource(R.string.settings_studio_dev_tools), stringResource(R.string.settings_studio_dev_hint)) {
+                    StudioPill(stringResource(R.string.settings_dev_badge), Brand.energy)
+                }
+                StudioSwitchRow(stringResource(R.string.settings_developer_mode), true,
+                    subtitle = stringResource(R.string.settings_dev_mode_on_tap), onCheckedChange = { a.onDevModeOff() })
                 StudioDivider()
-                StudioButton(stringResource(R.string.settings_ping_vehicle_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = a.onPing)
-                StudioButton(stringResource(R.string.settings_ccc_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = a.onCcc)
+                StudioNavRow(stringResource(R.string.settings_hero_lab), onClick = a.onHeroLab)
+                StudioNavRow(stringResource(R.string.settings_api_probe), onClick = a.onApiProbe)
+                StudioNavRow(stringResource(R.string.settings_cmd_sender), onClick = a.onCmdSender)
             }
-            statusFor(SettingsStatusArea.Diagnostics)?.let { StatusNote(it) }
-        }
-
-        // ---- about ----
-        StudioCard {
-            StudioCardTitle(stringResource(R.string.settings_about))
-            if (s.updateVersion != null) StudioRow(
-                stringResource(R.string.settings_update_available),
-                subtitle = stringResource(R.string.settings_update_download, s.updateVersion),
-                icon = Icons.Filled.Download, iconTint = Brand.accent, titleColor = Brand.accent, onClick = a.onOpenUpdate,
-            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.faint, modifier = Modifier.size(22.dp)) }
-            StudioButton(stringResource(R.string.settings_check_updates_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = a.onCheckUpdates)
-            statusFor(SettingsStatusArea.About)?.let { StatusNote(it) }
-            Text(stringResource(R.string.settings_about_blurb), fontSize = 13.sp, color = Brand.muted)
-            Text(stringResource(R.string.settings_credits), fontSize = 12.5.sp, color = Brand.muted)
-        }
-
-        // ---- version: ten taps turn developer mode on ----
-        // The third line is always laid out, empty or not, and the developer card comes AFTER this block: nothing
-        // may appear or move under a finger that is still tapping.
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = a.onVersionTap).heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-        ) {
-            Text(stringResource(R.string.settings_studio_version_line, s.version), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = Brand.muted, textAlign = TextAlign.Center)
-            Text(s.build, fontSize = 12.sp, color = Brand.muted, textAlign = TextAlign.Center)
-            Text(statusFor(SettingsStatusArea.Developer).orEmpty(), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Brand.accent,
-                textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-
-        // ---- developer mode only ----
-        if (s.devMode) StudioCard {
-            StudioCardTitle(stringResource(R.string.settings_studio_dev_tools), stringResource(R.string.settings_studio_dev_hint)) {
-                StudioPill(stringResource(R.string.settings_dev_badge), Brand.energy)
-            }
-            // Shown only while the mode is on, so the switch is always on: switching it off is the way out.
-            StudioSwitchRow(stringResource(R.string.settings_developer_mode), true,
-                subtitle = stringResource(R.string.settings_dev_mode_on_tap), onCheckedChange = { a.onDevModeOff() })
-            StudioDivider()
-            StudioNavRow(stringResource(R.string.settings_hero_lab), onClick = a.onHeroLab)
-            StudioNavRow(stringResource(R.string.settings_api_probe), onClick = a.onApiProbe)
-            StudioNavRow(stringResource(R.string.settings_cmd_sender), onClick = a.onCmdSender)
         }
     }
 }

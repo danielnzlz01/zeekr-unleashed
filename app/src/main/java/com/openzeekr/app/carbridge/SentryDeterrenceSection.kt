@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -209,6 +211,7 @@ fun SentryDeterrenceSection(
                 text = stringResource(R.string.deter_open_warn_btn),
                 modifier = Modifier.fillMaxWidth(),
                 style = StudioButtonStyle.Tonal,
+                trailingIcon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 onClick = { showWarnDialog = true },
             )
 

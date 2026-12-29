@@ -30,6 +30,7 @@ fun TrackersScreen(
     deps: Deps,
     snackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    showPageHeader: Boolean = false,
 ) {
     val gridSpacing = if (Brand.isStudio) 12.dp else 16.dp
     val balancedContent: @Composable () -> Unit = {
@@ -48,10 +49,12 @@ fun TrackersScreen(
 
     if (Brand.isStudio) {
         StudioPage(modifier) {
-            StudioPageHeader(
-                stringResource(R.string.nav_tab_trackers),
-                stringResource(R.string.trackers_subtitle),
-            )
+            if (showPageHeader) {
+                StudioPageHeader(
+                    stringResource(R.string.nav_tab_trackers),
+                    stringResource(R.string.trackers_subtitle),
+                )
+            }
             balancedContent()
         }
     } else {

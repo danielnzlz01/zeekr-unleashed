@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +18,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -165,198 +171,38 @@ internal fun StudioLocationPage(
     rpa: RpaActions,
     modifier: Modifier = Modifier,
 ) {
+    val ctx = LocalContext.current
     val lat = s.lat
     val lng = s.lng
     val known = lat != null && lng != null
     val coords = if (lat != null && lng != null) stringResource(R.string.location_coords_fmt, coordinate(lat), coordinate(lng)) else null
+    val place = s.address ?: coords
     val placeDetail = listOfNotNull(s.distanceFromYou, if (s.address != null) coords else null)
         .joinToString(" · ")
         .ifBlank { null }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val cardWidth = maxWidth - 56.dp
-        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val mapHeight = if (s.devMode) (maxHeight * 0.36f).coerceIn(210.dp, 320.dp) else (maxHeight - 380.dp).coerceIn(230.dp, 420.dp)
-        StudioPage {
-            StudioPageHeader(
-                stringResource(R.string.nav_tab_location),
-                subtitle = when {
-                    !known -> stringResource(R.string.map_location_unavailable)
-                    s.updated != null -> stringResource(R.string.location_updated_fmt, s.updated)
-                    else -> stringResource(R.string.map_wheres_my_car)
-                },
-                trailing = {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Brand.surface2)
-                            .border(0.8.dp, Brand.cardBorder, CircleShape)
-                            .clickable(enabled = !s.refreshing, onClick = onRefresh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (s.refreshing) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Brand.accent)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.location_refresh_cd),
-                                tint = Brand.accent,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                },
-            )
-            LocationCard(
-                s = s,
-                mapHeight = mapHeight,
-                place = s.address ?: coords,
-                placeDetail = placeDetail,
-                onNavigate = onNavigate,
-                onOpenInMaps = onOpenInMaps,
-                onOpenDriveOriginInMaps = onOpenDriveOriginInMaps,
-                onFindCar = onFindCar,
-                onToggleWatchSpot = onToggleWatchSpot,
-                onShareLocation = onShareLocation,
-                onCopyCoords = onCopyCoords,
-                onSaveTrustedArea = onSaveTrustedArea,
-                onToggleLastDrive = onToggleLastDrive,
-                onClearPreviewStop = onClearPreviewStop,
-                onOpenRangeEstimator = onOpenRangeEstimator,
-            )
-
-            StudioCard(spacing = 10.dp) {
-                ParkingSpotMemoDrawer(
-                    memo = s.spotMemo,
-                    fetching4Cam = s.fetching4CamPhoto,
-                    onSaveNote = onSaveMemoNote,
-                    onFetch4CamPhoto = onFetch4CamPhoto,
-                    onTakePhonePhoto = onTakePhonePhoto,
-                    onClear = onClearMemo,
-                )
-                if (s.recentStops.isNotEmpty()) {
-                    StudioDivider()
-                    RecentStopsDrawer(
-                        stops = s.recentStops,
-                        previewedStopId = s.previewStop?.id,
-                        onPreviewStop = onSelectPreviewStop,
-                        onOpenStopInMaps = onOpenStopInMaps,
-                    )
-                }
-            }
-
-            if (s.devMode) {
-                RemoteParkingCard(
-                    state = s.rpa, a = rpa,
-                    columns = if (cardWidth >= 264.dp * fontScale) 3 else 2,
-                    stackButtons = cardWidth < 280.dp * fontScale,
-                )
-            }
-        }
-    }
-}
-
-/** A coordinate the way maps write it: dot decimal, five places (about a metre). */
-private fun coordinate(v: Double): String = String.format(Locale.US, "%.5f", v)
-
-// -------------------------------------------------------------------------------------------- where the car is
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LocationCard(
-    s: StudioLocationState,
-    mapHeight: Dp,
-    place: String?,
-    placeDetail: String?,
-    onNavigate: () -> Unit,
-    onOpenInMaps: () -> Unit,
-    onOpenDriveOriginInMaps: () -> Unit,
-    onFindCar: () -> Unit,
-    onToggleWatchSpot: () -> Unit,
-    onShareLocation: () -> Unit,
-    onCopyCoords: () -> Unit,
-    onSaveTrustedArea: () -> Unit,
-    onToggleLastDrive: () -> Unit,
-    onClearPreviewStop: () -> Unit,
-    onOpenRangeEstimator: (() -> Unit)?,
-) {
-    val ctx = LocalContext.current
-    val known = s.lat != null && s.lng != null
     var mapStyle by remember { mutableStateOf(loadSavedCarMapStyle(ctx)) }
     var recenterToken by remember { mutableIntStateOf(0) }
     var fitBothToken by remember { mutableIntStateOf(0) }
 
-    StudioCard(padding = PaddingValues(8.dp), spacing = 0.dp, radius = 28.dp) {
-        // Live car context, zone & weather strip above the map
-        val hasAnyChip = s.drivingStatus != null || s.zoneLabel != null || s.weatherLabel != null ||
-            s.locked != null || s.sentryArmed || s.valetActive
-        if (hasAnyChip) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                s.drivingStatus?.let {
-                    LocationMiniChip(it, if (s.drivingStatusActive) Brand.accent else Brand.muted)
-                }
-                s.zoneLabel?.let {
-                    LocationMiniChip(it, if (s.zoneIsTrusted) Brand.good else Brand.accent)
-                }
-                s.weatherLabel?.let {
-                    LocationMiniChip(it, if (s.weatherIsRainy) Brand.energy else Brand.muted)
-                }
-                s.locked?.let { isLocked ->
-                    LocationMiniChip(
-                        stringResource(if (isLocked) R.string.location_pill_locked else R.string.location_pill_unlocked),
-                        if (isLocked) Brand.good else Brand.energy,
-                    )
-                }
-                if (s.sentryArmed) {
-                    LocationMiniChip(stringResource(R.string.location_pill_sentry), Brand.accent)
-                }
-                if (s.valetActive) {
-                    LocationMiniChip(stringResource(R.string.location_pill_valet), Brand.energy)
-                }
-            }
-        }
+    val statusParts = buildList {
+        s.drivingStatus?.let { add(it) }
+        s.zoneLabel?.let { add(it) }
+        s.weatherLabel?.let { add(it) }
+        s.locked?.let { add(stringResource(if (it) R.string.location_pill_locked else R.string.location_pill_unlocked)) }
+        if (s.sentryArmed) add(stringResource(R.string.location_pill_sentry))
+        if (s.valetActive) add(stringResource(R.string.location_pill_valet))
+    }
+    val statusLine = statusParts.joinToString(" · ")
+    val statusDotColor = when {
+        s.valetActive || s.locked == false -> Brand.energy
+        s.drivingStatusActive -> Brand.accent
+        s.locked == true -> Brand.good
+        else -> Brand.muted
+    }
 
-        s.previewStop?.let { pv ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brand.energy.copy(alpha = 0.14f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.location_preview_banner_fmt, pv.label),
-                    fontSize = 11.5.sp,
-                    color = Brand.energy,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    stringResource(R.string.location_preview_back_btn),
-                    fontSize = 11.5.sp,
-                    color = Brand.accent,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable {
-                        onClearPreviewStop()
-                        recenterToken++
-                    },
-                )
-            }
-        }
-
-        Box(Modifier.fillMaxWidth().height(mapHeight).clip(RoundedCornerShape(20.dp)).background(Brand.surface2)) {
+    val mapBox: @Composable (Modifier) -> Unit = { mapMod ->
+        Box(mapMod.clip(RoundedCornerShape(20.dp)).background(Brand.surface2)) {
             CarMap(
                 lat = s.lat,
                 lng = s.lng,
@@ -377,6 +223,36 @@ private fun LocationCard(
                 Box(Modifier.align(Alignment.Center).size(56.dp).clip(CircleShape).background(Brand.surface), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.LocationOff, null, tint = Brand.muted, modifier = Modifier.size(28.dp))
                 }
+            }
+            // Quiet refresh pill overlaid top-left on the map
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brand.surface.copy(alpha = 0.88f))
+                    .clickable(enabled = !s.refreshing, onClick = onRefresh)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (s.refreshing) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = Brand.accent)
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.location_refresh_cd),
+                        tint = Brand.accent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = s.updated ?: stringResource(R.string.nav_tab_location),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Brand.text,
+                    maxLines = 1,
+                )
             }
             CarMapOverlayControls(
                 style = mapStyle,
@@ -400,11 +276,60 @@ private fun LocationCard(
                 modifier = Modifier.align(Alignment.TopEnd),
             )
         }
+    }
 
-        Column(
-            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    val controlsPanel: @Composable () -> Unit = {
+        StudioCard(padding = PaddingValues(14.dp), spacing = 10.dp, radius = 22.dp) {
+            if (statusLine.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(statusDotColor))
+                    Text(
+                        text = statusLine,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Brand.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            s.previewStop?.let { pv ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brand.energy.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.location_preview_banner_fmt, pv.label),
+                        fontSize = 11.5.sp,
+                        color = Brand.energy,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        stringResource(R.string.location_preview_back_btn),
+                        fontSize = 11.5.sp,
+                        color = Brand.accent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            onClearPreviewStop()
+                            recenterToken++
+                        },
+                    )
+                }
+            }
+
             if (place != null) {
                 StudioRow(
                     title = place,
@@ -415,7 +340,7 @@ private fun LocationCard(
                         if (known) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(Brand.surface2)
                                     .clickable(onClick = onCopyCoords),
@@ -425,7 +350,7 @@ private fun LocationCard(
                                     Icons.Filled.ContentCopy,
                                     contentDescription = stringResource(R.string.location_btn_copy),
                                     tint = Brand.muted,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
@@ -443,27 +368,16 @@ private fun LocationCard(
                 onOpenDriveOriginInMaps = onOpenDriveOriginInMaps,
             )
 
-            // Row 1: Side-by-side Navigate + Google Maps
+            // Primary row: Navigate (opens external app) + Find Car (instant 1-tap)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StudioButton(
                     stringResource(R.string.location_btn_navigate_short),
                     Modifier.weight(1f),
                     icon = Icons.Filled.Navigation,
+                    trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
                     enabled = known,
                     onClick = onNavigate,
                 )
-                StudioButton(
-                    stringResource(R.string.location_btn_gmaps_short),
-                    Modifier.weight(1f),
-                    style = StudioButtonStyle.Tonal,
-                    icon = Icons.Filled.Place,
-                    enabled = known,
-                    onClick = onOpenInMaps,
-                )
-            }
-
-            // Row 2: Utility row — Find Car, Share
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StudioButton(
                     stringResource(R.string.location_btn_find_car),
                     Modifier.weight(1f),
@@ -473,17 +387,39 @@ private fun LocationCard(
                     busy = s.findingCar,
                     onClick = onFindCar,
                 )
-                StudioButton(
-                    stringResource(R.string.location_btn_share),
-                    Modifier.weight(1f),
-                    style = StudioButtonStyle.Outline,
-                    icon = Icons.Filled.Share,
-                    enabled = known,
-                    onClick = onShareLocation,
-                )
             }
 
-            // Valet Mode quick toggle (arms/disarms full Valet Mode + 300 m spot geofence)
+            // Compact utility action strip with subtle affordances (↗ external app, › opens sheet/dialog)
+            data class LocationUtilSpec(
+                val icon: ImageVector,
+                val label: String,
+                val cornerIcon: ImageVector?,
+                val onClick: () -> Unit,
+            )
+            val utils = buildList {
+                add(LocationUtilSpec(Icons.Filled.Place, stringResource(R.string.location_util_maps), Icons.AutoMirrored.Filled.OpenInNew, onOpenInMaps))
+                add(LocationUtilSpec(Icons.Filled.Share, stringResource(R.string.location_util_share), null, onShareLocation))
+                if (s.canSaveAsTrustedArea) {
+                    add(LocationUtilSpec(Icons.Filled.AddLocationAlt, stringResource(R.string.location_util_zone), Icons.AutoMirrored.Filled.KeyboardArrowRight, onSaveTrustedArea))
+                }
+                if (onOpenRangeEstimator != null) {
+                    add(LocationUtilSpec(Icons.Filled.Route, stringResource(R.string.location_util_range), Icons.AutoMirrored.Filled.KeyboardArrowRight, onOpenRangeEstimator))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                utils.forEach { u ->
+                    LocationUtilityTile(
+                        icon = u.icon,
+                        label = u.label,
+                        cornerIcon = u.cornerIcon,
+                        enabled = known,
+                        onClick = u.onClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Valet Mode quick toggle
             StudioSwitchRow(
                 title = stringResource(R.string.location_btn_watch_spot),
                 subtitle = stringResource(
@@ -494,39 +430,151 @@ private fun LocationCard(
                 enabled = known || s.valetActive,
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (s.valetActive) Brand.accent.copy(alpha = 0.10f) else Brand.surface2)
+                    .background(if (s.valetActive) Brand.tint(Brand.accent) else Brand.surface2)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 onCheckedChange = { onToggleWatchSpot() },
             )
+        }
 
-            // Row 3: Save Zone (when outside Trusted Areas) + Estimate drive from here
-            if (s.canSaveAsTrustedArea || onOpenRangeEstimator != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (s.canSaveAsTrustedArea) {
-                        StudioButton(
-                            stringResource(R.string.location_btn_save_zone),
-                            Modifier.weight(1f),
-                            style = StudioButtonStyle.Outline,
-                            icon = Icons.Filled.AddLocationAlt,
-                            enabled = known,
-                            onClick = onSaveTrustedArea,
+        StudioCard(spacing = 10.dp) {
+            ParkingSpotMemoDrawer(
+                memo = s.spotMemo,
+                fetching4Cam = s.fetching4CamPhoto,
+                onSaveNote = onSaveMemoNote,
+                onFetch4CamPhoto = onFetch4CamPhoto,
+                onTakePhonePhoto = onTakePhonePhoto,
+                onClear = onClearMemo,
+            )
+            if (s.recentStops.isNotEmpty()) {
+                StudioDivider()
+                RecentStopsDrawer(
+                    stops = s.recentStops,
+                    previewedStopId = s.previewStop?.id,
+                    onPreviewStop = onSelectPreviewStop,
+                    onOpenStopInMaps = onOpenStopInMaps,
+                )
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wideSplit = maxWidth.value.toInt() >= com.openzeekr.app.foldable.FoldableMetrics.DUAL_PANE_CONTENT_DP
+        val cardWidth = (if (wideSplit) maxWidth * 0.45f else maxWidth) - 56.dp
+        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+
+        if (wideSplit) {
+            // Unfolded Z Fold: Full-height interactive Map (left 54%) | Controls, Valet, Memo & Stops (right 46%)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brand.surface)
+                        .border(1.dp, Brand.cardBorder, RoundedCornerShape(24.dp))
+                        .padding(8.dp),
+                ) {
+                    mapBox(Modifier.fillMaxSize())
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    controlsPanel()
+                    if (s.devMode) {
+                        RemoteParkingCard(
+                            state = s.rpa, a = rpa,
+                            columns = if (cardWidth >= 264.dp * fontScale) 3 else 2,
+                            stackButtons = cardWidth < 280.dp * fontScale,
                         )
                     }
-                    if (onOpenRangeEstimator != null) {
-                        StudioButton(
-                            stringResource(R.string.location_btn_estimate_range),
-                            Modifier.weight(1f),
-                            style = StudioButtonStyle.Outline,
-                            icon = Icons.Filled.Route,
-                            enabled = known,
-                            onClick = onOpenRangeEstimator,
-                        )
-                    }
+                }
+            }
+        } else {
+            // Cover Screen: Compact single-column with map hero + crisp action strip
+            val mapHeight = if (s.devMode) (maxHeight * 0.34f).coerceIn(200.dp, 300.dp) else (maxHeight * 0.36f).coerceIn(230.dp, 320.dp)
+            StudioPage {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brand.surface)
+                        .border(1.dp, Brand.cardBorder, RoundedCornerShape(24.dp))
+                        .padding(8.dp),
+                ) {
+                    mapBox(Modifier.fillMaxWidth().height(mapHeight))
+                }
+                controlsPanel()
+                if (s.devMode) {
+                    RemoteParkingCard(
+                        state = s.rpa, a = rpa,
+                        columns = if (cardWidth >= 264.dp * fontScale) 3 else 2,
+                        stackButtons = cardWidth < 280.dp * fontScale,
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun LocationUtilityTile(
+    icon: ImageVector,
+    label: String,
+    cornerIcon: ImageVector? = null,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val tint = if (enabled) Brand.text else Brand.faint
+    Box(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(Brand.surface2)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        if (cornerIcon != null) {
+            Icon(
+                cornerIcon,
+                contentDescription = null,
+                tint = if (enabled) Brand.muted else Brand.faint,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 2.dp)
+                    .size(12.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        ) {
+            Icon(icon, null, tint = if (enabled) Brand.accent else Brand.faint, modifier = Modifier.size(18.dp))
+            AutoSizeText(
+                text = label,
+                color = tint,
+                maxFontSize = 11.sp,
+                minFontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** A coordinate the way maps write it: dot decimal, five places (about a metre). */
+private fun coordinate(v: Double): String = String.format(Locale.US, "%.5f", v)
 
 // -------------------------------------------------------------------------------------------- remote parking
 

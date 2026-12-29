@@ -109,18 +109,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     VEHICLE(R.string.nav_tab_vehicle, Icons.Filled.DirectionsCar),
-    TELEMETRY(R.string.nav_tab_telemetry, Icons.Filled.Speed),
-    PARKING(R.string.nav_tab_location, Icons.Filled.LocationOn),
+    LOCATION(R.string.nav_tab_location, Icons.Filled.LocationOn),
     SECURITY(R.string.nav_tab_security, Icons.Filled.Shield),
-    AUTOMATIONS(R.string.nav_tab_automations, Icons.Filled.AutoAwesome),
-    TRACKERS(R.string.nav_tab_trackers, Icons.Filled.Insights),
-    SCHEDULE(R.string.nav_tab_schedule, Icons.Filled.CalendarMonth),
-    KEY(R.string.nav_tab_key, Icons.Filled.VpnKey),
-    UPDATES(R.string.nav_tab_updates, Icons.Filled.SystemUpdate),
-    ANDROID_AUTO(R.string.nav_tab_ar_hud, Icons.Filled.Cast),
-    SETTINGS(R.string.nav_tab_settings, Icons.Filled.Settings),
-    // Sentry footage/live-view stays hidden (sentinel-monitoring-service is CN-only /
-    // unrouted on EU). SentryScreen is kept in the tree for when a workaround is found.
+    SMART(R.string.nav_tab_smart, Icons.Filled.AutoAwesome),
+    SYSTEM(R.string.nav_tab_system, Icons.Filled.Settings),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,9 +139,7 @@ fun AppRoot(deps: Deps) {
     // key yet -> Key provisioning; once provisioned -> Controls, and the foreground
     // key service runs to keep BLE connected.
     val cfg by deps.config.config.collectAsState()
-    // Software updates (OTA) are an OWNER-ONLY privilege - a shared (non-owner) account can't check or
-    // start them (the server rejects with 3000013), so don't show the Updates tab to shared users at all. (#23)
-    val tabs = Tab.entries.filter { it != Tab.UPDATES || cfg.isOwner }
+    val tabs = Tab.entries.toList()
     val prov by deps.provisioning.state.collectAsState()
     val loggedIn = cfg.accessToken.isNotBlank()
     val provisioned = remember(prov.step) { deps.dkIdentity.isProvisioned } ||
@@ -228,7 +218,7 @@ fun AppRoot(deps: Deps) {
     val carName = cfg.carNickname.ifBlank { defaultCarName }
     var renaming by remember { mutableStateOf(false) }
     var draftName by remember { mutableStateOf("") }
-    var showCarMenu by remember { mutableStateOf(false) }   // multi-car switcher dropdown
+    var showCarMenu by remember { mutableStateOf(false) }   // car switcher + rename menu
 
     // Message center (charging done, abnormal parking, alarms, OTA, …) - a bell in the
     // top bar with an unread badge; opening it takes over the screen.
@@ -245,14 +235,8 @@ fun AppRoot(deps: Deps) {
     }
     LaunchedEffect(loggedIn) { refreshUnread() }
 
-    // Car-share invitations addressed to us (a car someone shared) - surfaced as a dialog so the
-    // user can accept/decline in-app instead of opening the stock app. Held in Deps as a shared flow
-    // so both the auto-check here AND the manual "Check for shared cars" button in Settings drive the
-    // same dialog. Re-checked on login, when the app returns to the foreground, and after acting on one.
     val invites by deps.pendingInvites.collectAsState()
     var inviteBusy by remember { mutableStateOf(false) }
-    // Re-check on login and whenever the inbox unread is refreshed (which happens on the vehicle
-    // screen and after closing the inbox), so an invite that arrives after login still surfaces.
     LaunchedEffect(loggedIn) { deps.refreshInvites() }
 
     if (showInbox) {
@@ -260,67 +244,84 @@ fun AppRoot(deps: Deps) {
         return
     }
 
-    // Track the selected tab by enum (not index) so filtering the tab list (owner-only Updates) can't
-    // shift indices out from under us; persisted via rememberSaveable so folding/unfolding keeps the tab.
+    // Track selected tab + sub-section via rememberSaveable so folding/unfolding preserves exact place.
     val pendingSentryLink by com.openzeekr.app.sentryntfy.SentryDeepLink.pending.collectAsState()
     val pendingEstimateLink by com.openzeekr.app.energy.TripEstimateDeepLink.pending.collectAsState()
     var selectedTabName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var smartSubName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SmartSubTab.AUTOMATIONS.name) }
+    var systemCatName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SystemCategory.KEY.name) }
+    var systemCoverDetail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var lastAuthTabKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+
     val selectedTab = Tab.entries.firstOrNull { it.name == selectedTabName } ?: when {
-        !loggedIn -> Tab.SETTINGS
-        !provisioned -> Tab.KEY
+        !loggedIn -> Tab.SYSTEM
+        !provisioned -> Tab.SYSTEM
         else -> Tab.VEHICLE
     }
-    fun selectTab(t: Tab) { selectedTabName = t.name }
+    val selectedSmartSub = SmartSubTab.entries.firstOrNull { it.name == smartSubName } ?: SmartSubTab.AUTOMATIONS
+    val selectedSystemCat = SystemCategory.entries.firstOrNull { it.name == systemCatName } ?: SystemCategory.KEY
+
+    fun selectTab(t: Tab) {
+        if (t == Tab.SYSTEM && selectedTab == Tab.SYSTEM) {
+            systemCoverDetail = false
+        }
+        selectedTabName = t.name
+    }
+    fun openSmart(sub: SmartSubTab) {
+        smartSubName = sub.name
+        selectedTabName = Tab.SMART.name
+    }
+    fun openSystem(cat: SystemCategory, openDetailOnCover: Boolean = true) {
+        systemCatName = cat.name
+        systemCoverDetail = openDetailOnCover
+        selectedTabName = Tab.SYSTEM.name
+    }
+
     LaunchedEffect(loggedIn, provisioned) {
         val authKey = "$loggedIn:$provisioned"
-        if (pendingSentryLink != null && Tab.SECURITY in tabs) {
+        if (pendingSentryLink != null) {
             selectTab(Tab.SECURITY)
             lastAuthTabKey = authKey
             return@LaunchedEffect
         }
-        if (pendingEstimateLink != null && Tab.TRACKERS in tabs) {
-            selectTab(Tab.TRACKERS)
+        if (pendingEstimateLink != null) {
+            openSmart(SmartSubTab.TRACKERS)
             lastAuthTabKey = authKey
             return@LaunchedEffect
         }
         if (selectedTabName.isEmpty() || lastAuthTabKey != authKey) {
-            selectTab(
-                when {
-                    !loggedIn -> Tab.SETTINGS
-                    !provisioned -> Tab.KEY
-                    else -> Tab.VEHICLE
-                },
-            )
+            when {
+                !loggedIn -> openSystem(SystemCategory.ACCOUNT, openDetailOnCover = true)
+                !provisioned -> openSystem(SystemCategory.KEY, openDetailOnCover = true)
+                else -> selectTab(Tab.VEHICLE)
+            }
             lastAuthTabKey = authKey
         }
     }
-    LaunchedEffect(pendingSentryLink, tabs) {
+    LaunchedEffect(pendingSentryLink) {
         val req = pendingSentryLink ?: return@LaunchedEffect
-        if (req.openSecurityTab && Tab.SECURITY in tabs) {
+        if (req.openSecurityTab) {
             showInbox = false
             selectTab(Tab.SECURITY)
             com.openzeekr.app.sentryntfy.SentryDeepLink.markSecurityTabOpened(req.token)
         }
     }
-    LaunchedEffect(pendingEstimateLink, tabs) {
+    LaunchedEffect(pendingEstimateLink) {
         val req = pendingEstimateLink ?: return@LaunchedEffect
-        if (req.openTrackersTab && Tab.TRACKERS in tabs) {
+        if (req.openTrackersTab) {
             showInbox = false
-            selectTab(Tab.TRACKERS)
+            openSmart(SmartSubTab.TRACKERS)
             com.openzeekr.app.energy.TripEstimateDeepLink.markTrackersOpened(req.token)
         }
     }
-    // If the current tab stops being visible (e.g. Updates while on a shared account), fall back.
-    LaunchedEffect(tabs) { if (selectedTab !in tabs) selectTab(Tab.VEHICLE) }
 
     val foldable = com.openzeekr.app.foldable.rememberFoldableLayoutState()
     val foldableStore = remember(context) { com.openzeekr.app.foldable.FoldableUiStore.get(context) }
     val foldableCfg by foldableStore.state.collectAsState()
     val bridgeCfg by remember(context) { com.openzeekr.app.carbridge.CarBridgeStore.get(context).state }.collectAsState()
     val attentionTabs = buildSet {
-        if (update != null) add(Tab.SETTINGS)
-        if (bridgeCfg.pendingSync) add(Tab.AUTOMATIONS)
+        if (update != null) add(Tab.SYSTEM)
+        if (bridgeCfg.pendingSync) add(Tab.SMART)
     }
 
     Scaffold(
@@ -331,70 +332,80 @@ fun AppRoot(deps: Deps) {
             val barColor = if (studio) Brand.bg else MaterialTheme.colorScheme.surface
             Row(
                 Modifier.fillMaxWidth().background(barColor)
-                    .statusBarsPadding().padding(start = if (studio) 20.dp else 16.dp, end = 12.dp, top = if (studio) 10.dp else 6.dp, bottom = 8.dp),
+                    .statusBarsPadding().padding(start = if (studio) 18.dp else 16.dp, end = 12.dp, top = if (studio) 8.dp else 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!studio) {
-                    BrandBadge(size = 36)
-                    Spacer(Modifier.width(11.dp))
+                    BrandBadge(size = 34)
+                    Spacer(Modifier.width(10.dp))
                 }
                 val multiCar = cfg.vehicles.size > 1
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // Car name - a tappable dropdown when the account has more than one car.
-                        // Studio: the name gives way (ellipsis) before the rename pencil is pushed off a narrow screen.
-                        Box(if (studio) Modifier.weight(1f, fill = false) else Modifier) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = if (multiCar) Modifier.clickable { showCarMenu = true } else Modifier,
-                            ) {
-                                Text(carName, fontWeight = FontWeight.Bold, fontSize = if (studio) 21.sp else 18.sp, fontFamily = Brand.display,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = if (studio) Modifier.weight(1f, fill = false) else Modifier)
-                                if (multiCar) Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.nav_switch_car_cd),
-                                    tint = if (studio) Brand.text else Brand.accent, modifier = Modifier.size(22.dp))
-                            }
-                            DropdownMenu(expanded = showCarMenu, onDismissRequest = { showCarMenu = false }) {
-                                cfg.vehicles.forEach { v ->
-                                    val active = v.vin == cfg.vin
-                                    val label = v.name.ifBlank { stringResource(R.string.nav_vin_masked, v.vin.takeLast(4)) }
-                                    val prefix = if (active) stringResource(R.string.nav_active_prefix) else stringResource(R.string.nav_inactive_prefix)
-                                    DropdownMenuItem(
-                                        text = { Text(prefix + label, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) },
-                                        onClick = {
-                                            showCarMenu = false
-                                            if (!active) {
-                                                deps.config.setActiveVehicle(v.vin)
-                                                // Reload status + capabilities for the newly-active car.
-                                                deps.vehicleState.refreshAfterCommand()
-                                                deps.capabilities.reload()
-                                                snackbar(context.getString(R.string.nav_switched_to, label))
-                                            }
-                                        },
-                                    )
-                                }
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showCarMenu = true }
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                    ) {
+                        Text(
+                            carName,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (studio) 20.sp else 18.sp,
+                            fontFamily = Brand.display,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            Icons.Filled.ArrowDropDown,
+                            stringResource(R.string.nav_switch_car_cd),
+                            tint = Brand.muted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    DropdownMenu(expanded = showCarMenu, onDismissRequest = { showCarMenu = false }) {
+                        if (multiCar) {
+                            cfg.vehicles.forEach { v ->
+                                val active = v.vin == cfg.vin
+                                val label = v.name.ifBlank { stringResource(R.string.nav_vin_masked, v.vin.takeLast(4)) }
+                                val prefix = if (active) stringResource(R.string.nav_active_prefix) else stringResource(R.string.nav_inactive_prefix)
+                                DropdownMenuItem(
+                                    text = { Text(prefix + label, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) },
+                                    onClick = {
+                                        showCarMenu = false
+                                        if (!active) {
+                                            deps.config.setActiveVehicle(v.vin)
+                                            deps.vehicleState.refreshAfterCommand()
+                                            deps.capabilities.reload()
+                                            snackbar(context.getString(R.string.nav_switched_to, label))
+                                        }
+                                    },
+                                )
                             }
                         }
-                        Icon(Icons.Filled.Edit, stringResource(R.string.nav_rename_car_cd), tint = Brand.faint,
-                            modifier = Modifier.size(15.dp).clickable { draftName = carName; renaming = true })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.nav_rename_car_menu)) },
+                            leadingIcon = { Icon(Icons.Filled.Edit, null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                showCarMenu = false
+                                draftName = carName
+                                renaming = true
+                            },
+                        )
                     }
-                    Text(if (cfg.vin.isNotBlank()) stringResource(R.string.nav_vin_masked, cfg.vin.takeLast(3)) else stringResource(R.string.nav_name_your_car_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // Notifications bell with unread-count badge. A rounded pill that always shows the number
-                // (grows for 2-3 digits), ringed in the bar's surface colour so it reads cleanly over the
-                // bell, and nudged onto the icon's top-right corner. Caps at "99+".
                 Box {
                     Icon(
                         Icons.Filled.NotificationsNone, stringResource(R.string.nav_messages_cd), tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(38.dp).clip(CircleShape).clickable { showInbox = true }.padding(7.dp),
+                        modifier = Modifier.size(36.dp).clip(CircleShape).clickable { showInbox = true }.padding(6.dp),
                     )
                     if (unread > 0) {
                         Box(
                             Modifier.align(Alignment.TopEnd)
-                                .offset(x = 3.dp, y = (-1).dp)
-                                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                .offset(x = 2.dp, y = (-1).dp)
+                                .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(Brand.crit)
                                 .border(1.5.dp, barColor, RoundedCornerShape(9.dp))
@@ -412,8 +423,8 @@ fun AppRoot(deps: Deps) {
                 Row(
                     Modifier.clip(CircleShape).background(if (studio) Brand.surface else MaterialTheme.colorScheme.surfaceVariant)
                         .border(1.dp, if (studio) Brand.cardBorder else MaterialTheme.colorScheme.outline, CircleShape)
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(connColor))
                     Text(connText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
@@ -522,21 +533,47 @@ fun AppRoot(deps: Deps) {
             }
         },
     ) { pad ->
-        val renderTab: @Composable (Tab, Modifier) -> Unit = { tab, tabMod ->
-            when (tab) {
-                Tab.VEHICLE -> VehicleScreen(deps, snackbar, tabMod, onOpenTelemetry = { selectTab(Tab.TELEMETRY) })
-                Tab.TELEMETRY -> com.openzeekr.app.carbridge.TelemetryScreen(snackbar = snackbar, modifier = tabMod)
-                Tab.PARKING -> ParkingScreen(
-                    deps = deps,
-                    modifier = tabMod,
-                    snackbar = snackbar,
-                    onOpenRangeEstimator = { selectTab(Tab.TRACKERS) },
-                )
-                Tab.SECURITY -> SecurityScreen(deps, snackbar, tabMod)
-                Tab.AUTOMATIONS -> AutomationsScreen(deps, snackbar, tabMod)
-                Tab.TRACKERS -> TrackersScreen(deps, snackbar, tabMod)
-                Tab.SCHEDULE -> ScheduleScreen(deps, snackbar, tabMod)
-                Tab.KEY -> androidx.compose.foundation.layout.Box(tabMod) {
+        androidx.activity.compose.BackHandler(enabled = selectedTab == Tab.SYSTEM && systemCoverDetail) {
+            systemCoverDetail = false
+        }
+
+        val systemCategories = buildList {
+            add(
+                SystemCategoryMeta(
+                    category = SystemCategory.KEY,
+                    subtitle = if (provisioned) {
+                        if (bleReady) stringResource(R.string.nav_conn_ble) else stringResource(R.string.system_cat_key_sub)
+                    } else {
+                        stringResource(R.string.system_cat_key_sub)
+                    },
+                ),
+            )
+            add(SystemCategoryMeta(SystemCategory.AR_HUD, stringResource(R.string.system_cat_ar_hud_sub)))
+            add(SystemCategoryMeta(SystemCategory.ANDROID_AUTO, stringResource(R.string.system_cat_aa_sub)))
+            if (cfg.isOwner) {
+                add(SystemCategoryMeta(SystemCategory.UPDATES, stringResource(R.string.system_cat_updates_sub)))
+            }
+            add(
+                SystemCategoryMeta(
+                    category = SystemCategory.ACCOUNT,
+                    subtitle = if (loggedIn) cfg.email.ifBlank { stringResource(R.string.settings_signed_in_fallback) }
+                    else stringResource(R.string.settings_not_signed_in),
+                ),
+            )
+            add(SystemCategoryMeta(SystemCategory.APPEARANCE, stringResource(R.string.settings_appearance_hint)))
+            add(SystemCategoryMeta(SystemCategory.INTEGRATIONS, stringResource(R.string.settings_studio_region_hint)))
+            add(
+                SystemCategoryMeta(
+                    category = SystemCategory.DIAGNOSTICS,
+                    subtitle = deps.appVersion.ifBlank { stringResource(R.string.settings_about) },
+                    badgeDot = update != null,
+                ),
+            )
+        }
+
+        val renderSystemDetail: @Composable (SystemCategory, Modifier) -> Unit = { cat, detailMod ->
+            when (cat) {
+                SystemCategory.KEY -> Box(detailMod) {
                     SetupScreen(
                         provisioning = deps.provisioning,
                         ble = deps.ble,
@@ -547,7 +584,6 @@ fun AppRoot(deps: Deps) {
                         isProvisioned = { deps.dkIdentity.isProvisioned },
                         dkId = remember(provisioned) { runCatching { deps.dkIdentity.credential()?.dkId }.getOrNull() },
                         onRemoveKey = {
-                            // Revoke cloud-side (car forgets it) + wipe ALL local material + purge the watch.
                             scope.launch {
                                 deps.provisioning.removeKey()
                                 com.openzeekr.app.wear.PhoneKeyPush.purgeWatches(pushCtx)
@@ -556,9 +592,53 @@ fun AppRoot(deps: Deps) {
                         snackbar = snackbar,
                     )
                 }
-                Tab.UPDATES -> OtaScreen(deps, tabMod)
-                Tab.ANDROID_AUTO -> com.openzeekr.app.hud.WindshieldHudTabScreen(tabMod)
-                Tab.SETTINGS -> SettingsScreen(deps, tabMod)
+                SystemCategory.AR_HUD -> com.openzeekr.app.hud.WindshieldHudTabScreen(detailMod, showPageHeader = false)
+                SystemCategory.ANDROID_AUTO -> AndroidAutoScreen(deps, detailMod)
+                SystemCategory.UPDATES -> OtaScreen(deps, detailMod)
+                SystemCategory.ACCOUNT -> SettingsScreen(deps, detailMod, section = SettingsSection.ACCOUNT)
+                SystemCategory.APPEARANCE -> SettingsScreen(deps, detailMod, section = SettingsSection.APPEARANCE)
+                SystemCategory.INTEGRATIONS -> SettingsScreen(deps, detailMod, section = SettingsSection.INTEGRATIONS)
+                SystemCategory.DIAGNOSTICS -> SettingsScreen(deps, detailMod, section = SettingsSection.DIAGNOSTICS)
+            }
+        }
+
+        val renderTab: @Composable (Tab, Modifier) -> Unit = { tab, tabMod ->
+            when (tab) {
+                Tab.VEHICLE -> VehicleScreen(
+                    deps = deps,
+                    snackbar = snackbar,
+                    modifier = tabMod,
+                    onOpenTelemetry = {
+                        foldableStore.setCompanionPane(com.openzeekr.app.foldable.CompanionPane.TELEMETRY)
+                    },
+                )
+                Tab.LOCATION -> ParkingScreen(
+                    deps = deps,
+                    modifier = tabMod,
+                    snackbar = snackbar,
+                    onOpenRangeEstimator = { openSmart(SmartSubTab.TRACKERS) },
+                )
+                Tab.SECURITY -> SecurityScreen(deps, snackbar, tabMod)
+                Tab.SMART -> SmartHubScreen(
+                    deps = deps,
+                    selected = selectedSmartSub,
+                    onSelect = { smartSubName = it.name },
+                    automationsAttention = bridgeCfg.pendingSync,
+                    snackbar = snackbar,
+                    modifier = tabMod,
+                )
+                Tab.SYSTEM -> SystemHubLayout(
+                    items = systemCategories,
+                    selected = selectedSystemCat,
+                    coverShowingDetail = systemCoverDetail,
+                    onSelect = { cat ->
+                        systemCatName = cat.name
+                        systemCoverDetail = true
+                    },
+                    onCoverBack = { systemCoverDetail = false },
+                    detailContent = renderSystemDetail,
+                    modifier = tabMod,
+                )
             }
         }
         if (!foldable.useExpandedChrome) {
@@ -567,17 +647,12 @@ fun AppRoot(deps: Deps) {
             Row(Modifier.padding(pad).fillMaxSize()) {
                 com.openzeekr.app.foldable.FoldableNavRail(
                     items = tabs.map { t ->
-                        val railLabel = when (t) {
-                            Tab.AUTOMATIONS -> stringResource(R.string.foldable_rail_automations_short)
-                            Tab.ANDROID_AUTO -> stringResource(R.string.nav_tab_ar_hud)
-                            else -> stringResource(t.labelRes)
-                        }
                         com.openzeekr.app.foldable.FoldableNavItem(
                             id = t,
-                            label = railLabel,
+                            label = stringResource(t.labelRes),
                             icon = t.icon,
                             attention = t in attentionTabs,
-                            sectionBreakBefore = t == Tab.SCHEDULE,
+                            sectionBreakBefore = t == Tab.SYSTEM,
                         )
                     },
                     selected = selectedTab,
@@ -589,14 +664,13 @@ fun AppRoot(deps: Deps) {
                             companionPane = foldableCfg.companionPane,
                             onSelectCompanion = { foldableStore.setCompanionPane(it) },
                             onExpandCompanion = { pane ->
-                                selectTab(
-                                    when (pane) {
-                                        com.openzeekr.app.foldable.CompanionPane.TELEMETRY -> Tab.TELEMETRY
-                                        com.openzeekr.app.foldable.CompanionPane.SECURITY -> Tab.SECURITY
-                                        com.openzeekr.app.foldable.CompanionPane.PARKING -> Tab.PARKING
-                                        com.openzeekr.app.foldable.CompanionPane.AUTOMATIONS -> Tab.AUTOMATIONS
-                                    },
-                                )
+                                when (pane) {
+                                    com.openzeekr.app.foldable.CompanionPane.TELEMETRY ->
+                                        foldableStore.setCompanionPane(com.openzeekr.app.foldable.CompanionPane.TELEMETRY)
+                                    com.openzeekr.app.foldable.CompanionPane.SECURITY -> selectTab(Tab.SECURITY)
+                                    com.openzeekr.app.foldable.CompanionPane.PARKING -> selectTab(Tab.LOCATION)
+                                    com.openzeekr.app.foldable.CompanionPane.AUTOMATIONS -> openSmart(SmartSubTab.AUTOMATIONS)
+                                }
                             },
                             vehicleContent = { vMod ->
                                 VehicleScreen(
@@ -604,11 +678,7 @@ fun AppRoot(deps: Deps) {
                                     snackbar = snackbar,
                                     modifier = vMod,
                                     onOpenTelemetry = {
-                                        if (foldableCfg.companionPane == com.openzeekr.app.foldable.CompanionPane.TELEMETRY) {
-                                            selectTab(Tab.TELEMETRY)
-                                        } else {
-                                            foldableStore.setCompanionPane(com.openzeekr.app.foldable.CompanionPane.TELEMETRY)
-                                        }
+                                        foldableStore.setCompanionPane(com.openzeekr.app.foldable.CompanionPane.TELEMETRY)
                                     },
                                 )
                             },
@@ -623,62 +693,15 @@ fun AppRoot(deps: Deps) {
                                             deps = deps,
                                             modifier = cMod,
                                             snackbar = snackbar,
-                                            onOpenRangeEstimator = { selectTab(Tab.TRACKERS) },
+                                            onOpenRangeEstimator = { openSmart(SmartSubTab.TRACKERS) },
                                         )
                                     com.openzeekr.app.foldable.CompanionPane.AUTOMATIONS ->
                                         AutomationsScreen(deps, snackbar, cMod, showPageHeader = false)
                                 }
                             },
                         )
-                    } else if (selectedTab == Tab.SECURITY && foldable.useDualPaneVehicle) {
-                        com.openzeekr.app.foldable.FoldableTwoPaneSplit(
-                            leftWeight = 0.48f,
-                            rightWeight = 0.52f,
-                            leftContent = { leftMod ->
-                                SecurityScreen(
-                                    deps = deps,
-                                    snackbar = snackbar,
-                                    modifier = leftMod,
-                                    includeCameraAndDeterrence = false,
-                                )
-                            },
-                            rightContent = { rightMod ->
-                                if (Brand.isStudio) {
-                                    StudioPage(rightMod) {
-                                        com.openzeekr.app.sentryntfy.SentryNtfySection(deps, snackbar)
-                                        com.openzeekr.app.carbridge.SentryDeterrenceSection(snackbar)
-                                    }
-                                } else {
-                                    Column(
-                                        rightMod
-                                            .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        com.openzeekr.app.sentryntfy.SentryNtfySection(deps, snackbar)
-                                        com.openzeekr.app.carbridge.SentryDeterrenceSection(snackbar)
-                                    }
-                                }
-                            },
-                            fallbackSinglePane = { paneMod -> SecurityScreen(deps, snackbar, paneMod) },
-                        )
-                    } else if (com.openzeekr.app.foldable.FoldableMetrics.usesFullWidthPane(selectedTab.name)) {
-                        renderTab(selectedTab, Modifier.fillMaxSize())
                     } else {
-                        com.openzeekr.app.foldable.FoldableUtilityWithGlance(
-                            mainContent = { paneMod -> renderTab(selectedTab, paneMod) },
-                            glanceContent = { glanceMod ->
-                                com.openzeekr.app.foldable.FoldableCarGlancePane(
-                                    deps = deps,
-                                    snackbar = snackbar,
-                                    onOpenVehicle = { selectTab(Tab.VEHICLE) },
-                                    onOpenTelemetry = { selectTab(Tab.TELEMETRY) },
-                                    onOpenParking = { selectTab(Tab.PARKING) },
-                                    modifier = glanceMod,
-                                )
-                            },
-                        )
+                        renderTab(selectedTab, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -783,7 +806,7 @@ private fun StudioTabBar(tabs: List<Tab>, selected: Tab, attention: Set<Tab>, on
     Column(Modifier.fillMaxWidth().background(Brand.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Brand.line))
         BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            val fits = tabs.size <= 4
+            val fits = tabs.size <= 5
             val tabWidth = if (fits) maxWidth / tabs.size.coerceAtLeast(1) else maxWidth / 4.5f
             val tabPx = with(density) { tabWidth.toPx() }
             val viewPx = with(density) { maxWidth.toPx() }
@@ -799,22 +822,23 @@ private fun StudioTabBar(tabs: List<Tab>, selected: Tab, attention: Set<Tab>, on
                 ) {
                     tabs.forEach { t ->
                         val on = selected == t
-                        val tint = if (on) Brand.text else Brand.muted
+                        val iconTint = if (on) Brand.accent else Brand.muted
+                        val labelTint = if (on) Brand.text else Brand.muted
                         Column(
                             Modifier.width(tabWidth).clip(RoundedCornerShape(16.dp))
                                 .selectable(selected = on, role = Role.Tab) { onSelect(t) }.padding(vertical = 4.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Box(
-                                Modifier.size(width = 56.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
-                                    .background(if (on) Brand.surface2 else Color.Transparent),
+                                Modifier.size(width = 52.dp, height = 30.dp).clip(RoundedCornerShape(15.dp))
+                                    .background(if (on) Brand.tint(Brand.accent) else Color.Transparent),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(t.icon, null, tint = tint, modifier = Modifier.size(23.dp))
-                                if (t in attention) Box(Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 11.dp).size(8.dp).clip(CircleShape).background(Brand.accent))
+                                Icon(t.icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
+                                if (t in attention) Box(Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 10.dp).size(7.dp).clip(CircleShape).background(Brand.accent))
                             }
-                            Text(stringResource(t.labelRes), color = tint, fontSize = 11.5.sp, maxLines = 1, softWrap = false,
-                                overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                            Text(stringResource(t.labelRes), color = labelTint, fontSize = 11.sp, maxLines = 1, softWrap = false,
+                                overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                         }
                     }
                 }

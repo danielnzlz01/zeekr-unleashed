@@ -374,10 +374,18 @@ fun VehicleScreen(
         else -> stringResource(R.string.vehicle_unlock)
     }
     val trunkHint = stringResource(when {
-        trunkOpen && trunkCanClose -> R.string.vehicle_trunk_hint_close
-        bleReady || trunkPowered -> R.string.vehicle_trunk_hint_open
-        else -> R.string.vehicle_trunk_hint_unlock
+        trunkOpen && trunkCanClose -> R.string.vehicle_trunk_confirm_close
+        bleReady || trunkPowered -> R.string.vehicle_trunk_confirm_open
+        else -> R.string.vehicle_trunk_confirm_unlock
     })
+
+    val smartHoldCfg by remember(ctx) { com.openzeekr.app.smartclimate.SmartClimateStore.get(ctx) }.state.collectAsState()
+    val smartHoldActive = smartHoldCfg.activeMode != com.openzeekr.app.smartclimate.SmartClimateStore.Mode.OFF
+    val smartHoldHeating = smartHoldCfg.activeMode == com.openzeekr.app.smartclimate.SmartClimateStore.Mode.HEAT
+    val smartHoldTarget = ctx.getString(
+        R.string.vehicle_deg,
+        com.openzeekr.app.smartclimate.SmartClimateStore.formatCompactTemp(smartHoldCfg.targetTempC),
+    )
 
     fun requestTrunk() {
         val cmd = trunkCmd
@@ -424,21 +432,36 @@ fun VehicleScreen(
         }
     }
 
+    var showQuickActions by remember { mutableStateOf(false) }
+    var showLiveTelemetry by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val inDualPane = com.openzeekr.app.foldable.LocalInDualPaneCockpit.current
+
+    if (!inDualPane && showLiveTelemetry) {
+        Column(modifier.fillMaxSize()) {
+            VehicleModeSwitcher(
+                liveSelected = true,
+                onSelect = { showLiveTelemetry = it },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            com.openzeekr.app.carbridge.TelemetryScreen(
+                snackbar = snackbar,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                showPageHeader = false,
+            )
+        }
+    } else {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         // Persistent-401 / wrong-region banner (only shows after several consecutive auth rejections).
         AuthAlertBanner(deps)
-        com.openzeekr.app.carbridge.LiveTelemetryBar(
-            ntfyConfigured = ntfyCfg.isConfigured,
-            liveStatus = liveStatus,
-            securingAll = securingAll,
-            findingLights = findingLights,
-            onOpenTelemetry = onOpenTelemetry,
-            onSecureAll = ::runSecureAll,
-            onFindLights = ::runFindLights,
-            onQuickActionResult = snackbar,
-        )
         if (Brand.isStudio) {
-            // The Studio look: same data, same commands, same sheets; only the layout is different.
+            if (!inDualPane) {
+                VehicleModeSwitcher(
+                    liveSelected = false,
+                    onSelect = { showLiveTelemetry = it },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+            // The Studio look: same data, same commands, same sheets; clean integrated tiles instead of pill strip.
             fun deg(v: String?) = v?.toDoubleOrNull()?.let { ctx.getString(R.string.vehicle_deg, Math.round(it).toString()) }
             Spacer(Modifier.height(4.dp))
             StudioHome(
@@ -467,6 +490,11 @@ fun VehicleScreen(
                     serviceDistance = maint?.distanceToService?.let { Units.distance(it.toDouble(), cfg.distanceUnit) },
                     serviceTime = maint?.daysToService?.let { d -> if (d >= 60) ctx.getString(R.string.vehicle_service_months, d / 30) else ctx.getString(R.string.vehicle_service_days, d) },
                     dataUsedGb = traffic?.usage?.toFloatOrNull(), dataTotalGb = traffic?.total?.toFloatOrNull(), dataLeftGb = traffic?.remain?.toFloatOrNull(),
+                    securingAll = securingAll,
+                    hasCarActions = ntfyCfg.isConfigured,
+                    smartHoldActive = smartHoldActive,
+                    smartHoldHeating = smartHoldHeating,
+                    smartHoldTarget = smartHoldTarget,
                 ),
                 StudioHomeActions(
                     onLockToggle = { door(!locked) },
@@ -485,9 +513,21 @@ fun VehicleScreen(
                         }
                         deps.config.update { it.copy(chargeLimitPct = pct) }
                     },
+                    onSecureAll = ::runSecureAll,
+                    onCarActions = { showQuickActions = true },
                 ),
             )
         } else {
+        com.openzeekr.app.carbridge.LiveTelemetryBar(
+            ntfyConfigured = ntfyCfg.isConfigured,
+            liveStatus = liveStatus,
+            securingAll = securingAll,
+            findingLights = findingLights,
+            onOpenTelemetry = { if (inDualPane) onOpenTelemetry() else showLiveTelemetry = true },
+            onSecureAll = ::runSecureAll,
+            onFindLights = ::runFindLights,
+            onQuickActionResult = snackbar,
+        )
         // The animated rendered car replaces the static hero card when its asset pack is bundled.
         // Everything else keeps the classic hero.
         if (hero3d && info != null) {
@@ -601,6 +641,14 @@ fun VehicleScreen(
             }
         }
         }   // classic look
+    }
+    }
+
+    if (showQuickActions) {
+        com.openzeekr.app.carbridge.CarQuickActionsSheet(
+            onDismiss = { showQuickActions = false },
+            onResult = snackbar,
+        )
     }
 
     if (showCharge) ChargeSheet(status, soc, powerKw, charging, plugged, elec,

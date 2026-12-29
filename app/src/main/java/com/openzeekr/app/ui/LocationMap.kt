@@ -180,8 +180,53 @@ fun CarMap(
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val mapView = remember {
-        MapLibre.getInstance(ctx)
-        MapView(ctx).apply { onCreate(null) }
+        runCatching {
+            MapLibre.getInstance(ctx)
+            MapView(ctx).apply { onCreate(null) }
+        }.getOrNull()
+    }
+    if (mapView == null) {
+        Box(
+            modifier = modifier.background(Brand.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.matchParentSize()) {
+                val step = 28.dp.toPx()
+                val gridColor = Brand.line.copy(alpha = 0.45f)
+                var x = step
+                while (x < size.width) {
+                    drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                    x += step
+                }
+                var y = step
+                while (y < size.height) {
+                    drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                    y += step
+                }
+                drawCircle(
+                    color = Brand.accent.copy(alpha = 0.14f),
+                    radius = 52.dp.toPx(),
+                    center = center,
+                )
+                drawCircle(
+                    color = Brand.accent.copy(alpha = 0.55f),
+                    radius = 52.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Brand.accent)
+                    .border(2.dp, Brand.surface, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.DirectionsCar, null, tint = Brand.onAccent, modifier = Modifier.size(18.dp))
+            }
+        }
+        return
     }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var appliedStyleUrl by remember { mutableStateOf<String?>(null) }
@@ -914,7 +959,7 @@ internal fun ParkingSpotMemoDrawer(
         storageKey = UiCollapseStore.KEY_LOC_SPOT_MEMO,
         title = stringResource(R.string.location_memo_title),
         summary = summary,
-        defaultExpanded = !memo.isEmpty,
+        defaultExpanded = memo.hasPhoto,
         summaryColor = if (!memo.isEmpty) Brand.accent else Brand.muted,
     ) {
         if (memo.hasPhoto) {

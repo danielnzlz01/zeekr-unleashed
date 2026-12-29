@@ -69,12 +69,23 @@ private enum class HudRemoteSyncState {
  * upstream `:aa` module and `AndroidAutoScreen` / `AndroidAutoStudio` untouched.
  */
 @Composable
-fun WindshieldHudTabScreen(modifier: Modifier = Modifier) {
+fun WindshieldHudTabScreen(
+    modifier: Modifier = Modifier,
+    showPageHeader: Boolean = false,
+) {
+    val body: @Composable () -> Unit = {
+        com.openzeekr.app.foldable.AdaptiveTwoColumns(
+            left = listOf { WindshieldHudCard() },
+            right = listOf { RadxaHealthAndOtaCard() },
+            spacing = if (Brand.isStudio) 12.dp else 14.dp,
+        )
+    }
     if (Brand.isStudio) {
         StudioPage(modifier) {
-            StudioPageHeader(stringResource(R.string.whud_tab_heading))
-            WindshieldHudCard()
-            RadxaHealthAndOtaCard()
+            if (showPageHeader) {
+                StudioPageHeader(stringResource(R.string.whud_tab_heading))
+            }
+            body()
         }
     } else {
         Column(
@@ -84,14 +95,15 @@ fun WindshieldHudTabScreen(modifier: Modifier = Modifier) {
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = stringResource(R.string.whud_tab_heading),
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            WindshieldHudCard()
-            RadxaHealthAndOtaCard()
+            if (showPageHeader) {
+                Text(
+                    text = stringResource(R.string.whud_tab_heading),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            body()
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -222,63 +234,44 @@ private fun WindshieldHudCard(modifier: Modifier = Modifier) {
         }
 
         // Independent auto-loading car preset profile selector (BT HUD vs Mirror HUD)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HudChip(
-                label = stringResource(R.string.whud_profile_bt_hud),
-                selected = activeProfile == WindshieldHudConfig.PROFILE_BT_HUD,
-                modifier = Modifier.weight(1f),
-                onClick = { loadProfileIntoState(WindshieldHudConfig.PROFILE_BT_HUD) },
-            )
-            HudChip(
-                label = stringResource(R.string.whud_profile_mirror_hud),
-                selected = activeProfile == WindshieldHudConfig.PROFILE_MIRROR_HUD,
-                modifier = Modifier.weight(1f),
-                onClick = { loadProfileIntoState(WindshieldHudConfig.PROFILE_MIRROR_HUD) },
-            )
-        }
-
-        // Radxa BT Stream quality controls (live-synced to car -> Radxa over BT RFCOMM)
-        if (activeProfile == WindshieldHudConfig.PROFILE_BT_HUD) {
-            if (Brand.isStudio) StudioDivider()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.whud_radxa_stream_title),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Brand.text,
+        com.openzeekr.app.ui.StudioSegmented(
+            options = listOf(
+                stringResource(R.string.whud_profile_bt_hud),
+                stringResource(R.string.whud_profile_mirror_hud),
+            ),
+            selected = if (activeProfile == WindshieldHudConfig.PROFILE_MIRROR_HUD) 1 else 0,
+            onSelect = { idx ->
+                loadProfileIntoState(
+                    if (idx == 1) WindshieldHudConfig.PROFILE_MIRROR_HUD else WindshieldHudConfig.PROFILE_BT_HUD,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HudChip(
-                        label = stringResource(R.string.whud_radxa_codec_jpeg),
-                        selected = radxaCodec == WindshieldHudConfig.RADXA_CODEC_JPEG,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (radxaCodec != WindshieldHudConfig.RADXA_CODEC_JPEG) {
-                                radxaCodec = WindshieldHudConfig.RADXA_CODEC_JPEG
-                                WindshieldHudConfig.setRadxaCodec(ctx, radxaCodec)
-                                pushHudConfigToCar(immediate = true)
-                            }
-                        },
-                    )
-                    HudChip(
-                        label = stringResource(R.string.whud_radxa_codec_h264),
-                        selected = radxaCodec == WindshieldHudConfig.RADXA_CODEC_H264,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (radxaCodec != WindshieldHudConfig.RADXA_CODEC_H264) {
-                                radxaCodec = WindshieldHudConfig.RADXA_CODEC_H264
-                                WindshieldHudConfig.setRadxaCodec(ctx, radxaCodec)
-                                pushHudConfigToCar(immediate = true)
-                            }
-                        },
-                    )
-                }
+            },
+        )
+
+        // Radxa BT Stream quality controls (tucked in a quiet collapsible drawer with concise summary)
+        if (activeProfile == WindshieldHudConfig.PROFILE_BT_HUD) {
+            val codecShort = if (radxaCodec == WindshieldHudConfig.RADXA_CODEC_JPEG) "JPEG" else "H.264"
+            val streamSummary = stringResource(R.string.whud_stream_drawer_summary_fmt, codecShort, radxaBitrateKbps)
+            PersistentCollapsibleDrawer(
+                storageKey = UiCollapseStore.KEY_AA_WHUD_STREAM,
+                title = stringResource(R.string.whud_stream_drawer_title),
+                summary = streamSummary,
+                defaultExpanded = false,
+            ) {
+                com.openzeekr.app.ui.StudioSegmented(
+                    options = listOf(
+                        stringResource(R.string.whud_radxa_codec_jpeg),
+                        stringResource(R.string.whud_radxa_codec_h264),
+                    ),
+                    selected = if (radxaCodec == WindshieldHudConfig.RADXA_CODEC_H264) 1 else 0,
+                    onSelect = { idx ->
+                        val next = if (idx == 1) WindshieldHudConfig.RADXA_CODEC_H264 else WindshieldHudConfig.RADXA_CODEC_JPEG
+                        if (radxaCodec != next) {
+                            radxaCodec = next
+                            WindshieldHudConfig.setRadxaCodec(ctx, radxaCodec)
+                            pushHudConfigToCar(immediate = true)
+                        }
+                    },
+                )
                 val linkPct = ((radxaBitrateKbps * 100f) / 950f).roundToInt().coerceIn(1, 100)
                 HudSliderRow(
                     label = stringResource(R.string.whud_radxa_bitrate_label),
@@ -304,16 +297,14 @@ private fun WindshieldHudCard(modifier: Modifier = Modifier) {
 
         val posYStr = "${if (posYPct > 0) "+" else ""}$posYPct%"
         val geomSummary = stringResource(
-            R.string.whud_geom_drawer_summary_fmt,
+            R.string.whud_geom_drawer_summary_clean_fmt,
             posXPct,
             posYStr,
-            widthPct,
-            heightPct,
             mapZoomPct,
         )
         PersistentCollapsibleDrawer(
             storageKey = UiCollapseStore.KEY_AA_WHUD_GEOM,
-            title = stringResource(R.string.whud_geom_drawer_title),
+            title = stringResource(R.string.whud_geom_drawer_title_clean),
             summary = geomSummary,
             defaultExpanded = false,
         ) {
@@ -406,16 +397,13 @@ private fun WindshieldHudCard(modifier: Modifier = Modifier) {
         }
 
         val visualSummary = stringResource(
-            R.string.whud_visual_drawer_summary_fmt,
+            R.string.whud_visual_drawer_summary_clean_fmt,
             opacityPct,
             nightPct,
-            brightnessBoostDayPct,
-            brightnessBoostNightPct,
-            edgeFadePct,
         )
         PersistentCollapsibleDrawer(
             storageKey = UiCollapseStore.KEY_AA_WHUD_VISUAL,
-            title = stringResource(R.string.whud_visual_drawer_title),
+            title = stringResource(R.string.whud_visual_drawer_title_clean),
             summary = visualSummary,
             defaultExpanded = false,
         ) {
@@ -502,98 +490,62 @@ private fun WindshieldHudCard(modifier: Modifier = Modifier) {
             }
             Text(
                 text = syncText,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = syncColor,
             )
         }
 
-        val actionShape = RoundedCornerShape(10.dp)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(actionShape)
-                    .background(Brand.accent.copy(alpha = 0.14f))
-                    .border(0.8.dp, Brand.accent, actionShape)
-                    .clickable { pushHudConfigToCar(immediate = true) }
-                    .padding(horizontal = 8.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.whud_sync_now_btn),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Brand.accent,
-                    maxLines = 1,
-                )
-            }
+            com.openzeekr.app.ui.StudioButton(
+                text = stringResource(R.string.whud_sync_now_btn),
+                modifier = Modifier.fillMaxWidth(),
+                style = com.openzeekr.app.ui.StudioButtonStyle.Primary,
+                busy = syncState == HudRemoteSyncState.SYNCING,
+                onClick = { pushHudConfigToCar(immediate = true) },
+            )
             if (activeProfile == WindshieldHudConfig.PROFILE_MIRROR_HUD) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(actionShape)
-                            .background(Brand.surface2)
-                            .border(0.7.dp, Brand.cardBorder, actionShape)
-                            .clickable {
-                                val savedCanvasJson = CarBtBridgeClient.withSavedMirrorCanvas(
-                                    WindshieldHudConfig.toConfigJsonForProfile(
-                                        ctx,
-                                        WindshieldHudConfig.PROFILE_MIRROR_HUD,
-                                    ),
-                                )
-                                pushHudConfigToCar(
-                                    overrideConfigJson = savedCanvasJson,
-                                    immediate = true,
-                                )
-                            }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.whud_saved_canvas_btn),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand.text,
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(actionShape)
-                            .background(Brand.surface2)
-                            .border(0.7.dp, Brand.cardBorder, actionShape)
-                            .clickable {
-                                val fullCanvasJson = CarBtBridgeClient.withFullScreenMirrorCanvas(
-                                    WindshieldHudConfig.toConfigJsonForProfile(
-                                        ctx,
-                                        WindshieldHudConfig.PROFILE_MIRROR_HUD,
-                                    ),
-                                )
-                                pushHudConfigToCar(
-                                    overrideConfigJson = fullCanvasJson,
-                                    immediate = true,
-                                )
-                            }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.whud_reset_canvas_btn),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand.text,
-                            maxLines = 1,
-                        )
-                    }
+                    com.openzeekr.app.ui.StudioButton(
+                        text = stringResource(R.string.whud_saved_canvas_btn),
+                        modifier = Modifier.weight(1f),
+                        style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                        onClick = {
+                            val savedCanvasJson = CarBtBridgeClient.withSavedMirrorCanvas(
+                                WindshieldHudConfig.toConfigJsonForProfile(
+                                    ctx,
+                                    WindshieldHudConfig.PROFILE_MIRROR_HUD,
+                                ),
+                            )
+                            pushHudConfigToCar(
+                                overrideConfigJson = savedCanvasJson,
+                                immediate = true,
+                            )
+                        },
+                    )
+                    com.openzeekr.app.ui.StudioButton(
+                        text = stringResource(R.string.whud_reset_canvas_btn),
+                        modifier = Modifier.weight(1f),
+                        style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                        onClick = {
+                            val fullCanvasJson = CarBtBridgeClient.withFullScreenMirrorCanvas(
+                                WindshieldHudConfig.toConfigJsonForProfile(
+                                    ctx,
+                                    WindshieldHudConfig.PROFILE_MIRROR_HUD,
+                                ),
+                            )
+                            pushHudConfigToCar(
+                                overrideConfigJson = fullCanvasJson,
+                                immediate = true,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -601,19 +553,15 @@ private fun WindshieldHudCard(modifier: Modifier = Modifier) {
 
     if (Brand.isStudio) {
         StudioCard(modifier) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    StudioCardTitle(
-                        stringResource(R.string.whud_header),
-                        stringResource(R.string.whud_header_sub_bt_mirror),
-                    )
-                }
-                StudioPill(text = pillLabel, color = pillColor)
-            }
+            StudioCardTitle(
+                title = stringResource(R.string.whud_header_clean),
+                hint = stringResource(R.string.whud_sub_clean),
+                trailing = if (!hasTopic) {
+                    { StudioPill(text = pillLabel, color = pillColor) }
+                } else {
+                    null
+                },
+            )
             content()
         }
     } else {
@@ -623,11 +571,11 @@ private fun WindshieldHudCard(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SectionHeader(stringResource(R.string.whud_header))
+                SectionHeader(stringResource(R.string.whud_header_clean))
                 Text(pillLabel, fontSize = 11.sp, color = pillColor, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                text = stringResource(R.string.whud_header_sub_bt_mirror),
+                text = stringResource(R.string.whud_sub_clean),
                 fontSize = 11.5.sp,
                 color = Brand.muted,
             )
@@ -697,6 +645,8 @@ private fun HudSliderRow(
                 thumbColor = Brand.accent,
                 activeTrackColor = Brand.accent,
                 inactiveTrackColor = Brand.surface2,
+                activeTickColor = androidx.compose.ui.graphics.Color.Transparent,
+                inactiveTickColor = androidx.compose.ui.graphics.Color.Transparent,
             ),
         )
     }
