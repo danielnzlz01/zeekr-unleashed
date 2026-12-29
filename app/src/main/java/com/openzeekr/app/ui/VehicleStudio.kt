@@ -115,6 +115,8 @@ internal class StudioHomeState(
     val soc: Float?,
     /** Range, already in the user's unit, or null when the car reports none. */
     val range: String?,
+    /** Personalized mixed range estimate from the trained on-device model (null until calibrated). */
+    val realRange: String? = null,
     val avgConsumption: String?,
     val locked: Boolean,
     /** A lock or unlock command is on its way and has not come back yet. */
@@ -230,7 +232,7 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
     val dot = stringResource(R.string.vehicle_join_dot)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         StudioHeroCard(s, a.onChargeLimit)
-        SlideToLock(s.locked, s.lockBusy, a.onLockToggle)
+        SlideToLock(s.locked, s.lockBusy, s.hasCarActions, a.onLockToggle)
 
         // Large tiles: one per control that opens a page or acts on the car. Built as a list and laid out two
         // to a row, so a control a car does not have simply drops out and an odd one takes the full width.
@@ -467,6 +469,10 @@ private fun StudioHeroCard(s: StudioHomeState, onChargeLimit: (Int) -> Unit) {
                     AutoSizeText(it, color = Brand.text, maxFontSize = 22.sp, minFontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                 }
+                s.realRange?.let {
+                    AutoSizeText(stringResource(R.string.vehicle_hero_real_range_fmt, it), color = Brand.good, maxFontSize = 12.5.sp,
+                        minFontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                }
                 s.avgConsumption?.let {
                     AutoSizeText(stringResource(R.string.vehicle_avg_consumption_fmt, it), color = Brand.muted, maxFontSize = 12.5.sp,
                         minFontSize = 9.5.sp, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
@@ -683,7 +689,7 @@ internal fun ChargeLimitBar(
  * Screen readers get it as a switch with a normal activate action.
  */
 @Composable
-private fun SlideToLock(locked: Boolean, busy: Boolean, onToggle: () -> Unit) {
+private fun SlideToLock(locked: Boolean, busy: Boolean, securesOnLock: Boolean = false, onToggle: () -> Unit) {
     // The spinner ([pending]) stays until the car reports the new state; a new slide is refused only while the
     // command itself is still out ([busy]), so a failed command can be retried at once.
     val commandOut by rememberUpdatedState(busy)
@@ -705,6 +711,7 @@ private fun SlideToLock(locked: Boolean, busy: Boolean, onToggle: () -> Unit) {
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     LaunchedEffect(locked) { pending = false; drag.snapTo(0f) }
+    LaunchedEffect(busy) { if (!busy && pending) { delay(4_000); pending = false } }
     LaunchedEffect(pending) { if (pending) { delay(12_000); pending = false } }
     val cd = stringResource(if (locked) R.string.vehicle_lock_slider_cd_locked else R.string.vehicle_lock_slider_cd_unlocked)
     val actionLabel = stringResource(if (locked) R.string.vehicle_unlock else R.string.vehicle_lock)
@@ -740,9 +747,17 @@ private fun SlideToLock(locked: Boolean, busy: Boolean, onToggle: () -> Unit) {
             Text(stringResource(if (locked) R.string.vehicle_status_locked else R.string.vehicle_status_unlocked),
                 fontFamily = Brand.display, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = on, maxLines = 1, softWrap = false)
             // The hint takes what is left and gives way first when space is short.
-            Text(stringResource(if (locked) R.string.vehicle_slide_to_unlock else R.string.vehicle_slide_to_lock),
+            Text(
+                stringResource(
+                    when {
+                        locked -> R.string.vehicle_slide_to_unlock
+                        securesOnLock -> R.string.vehicle_slide_to_secure
+                        else -> R.string.vehicle_slide_to_lock
+                    },
+                ),
                 fontSize = 12.5.sp, color = on.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                textAlign = TextAlign.End, modifier = Modifier.weight(1f),
+            )
             Row {
                 listOf(0.35f, 0.65f, 1f).forEach { a ->
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = on.copy(alpha = a),

@@ -87,6 +87,8 @@ object CarRemoteActions {
         context: Context,
         deps: Deps,
         armSentry: Boolean? = null,
+        ntfyTimeoutMs: Long = 16_000L,
+        skipNtfyWhenSafeAndClosed: Boolean = false,
         onStatus: (String) -> Unit = {},
     ): ActionOutcome {
         if (!_securingAll.compareAndSet(false, true)) {
@@ -100,11 +102,37 @@ object CarRemoteActions {
             val sentryDecision = resolveSentryDecision(appCtx, deps, armSentry)
             val wantSentry = sentryDecision.shouldArm
 
+            val liveFresh = CarBridgeStore.get(appCtx).currentLiveStatus()?.takeIf { it.isFresh() }
+            val curStatus = deps.vehicleState.state.value
+            val curSafety = curStatus?.additionalVehicleStatus?.drivingSafetyStatus
+            val curClimate = curStatus?.additionalVehicleStatus?.climateStatus
+            val anyDoorOrTrunkOpen = (liveFresh?.doorDriverOpen == true) ||
+                (liveFresh?.doorPassengerOpen == true) ||
+                (liveFresh?.doorRearLeftOpen == true) ||
+                (liveFresh?.doorRearRightOpen == true) ||
+                (liveFresh?.trunkOpen == true) ||
+                listOf(
+                    curSafety?.doorOpenStatusDriver,
+                    curSafety?.doorOpenStatusPassenger,
+                    curSafety?.doorOpenStatusDriverRear,
+                    curSafety?.doorOpenStatusPassengerRear,
+                    curSafety?.trunkOpenStatus,
+                ).any { !it.isNullOrBlank() && it != "0" }
+            val anyWinOpen = curClimate?.windowsOpen == true
+
             if (ntfy.isConfigured) {
                 val reqId = SentryNtfyClient.newRequestId()
                 val btReply = CarBtBridgeClient.sendSecureAll(appCtx, ntfy.topic, wantSentry, reqId)
+                val skipRemoteNtfy = skipNtfyWhenSafeAndClosed &&
+                    !wantSentry &&
+                    liveFresh == null &&
+                    !anyDoorOrTrunkOpen &&
+                    !anyWinOpen
                 val ack = if (btReply != null) {
                     SentryNtfyClient.ActionAckResult(ok = btReply.ok, message = btReply.message)
+                } else if (skipRemoteNtfy) {
+                    Logx.d("carbridge", "secure_all: parked in safe zone with all apertures closed -> skipping ntfy wait for fast Cloud lock")
+                    null
                 } else {
                     val pub = withContext(Dispatchers.IO) {
                         SentryNtfyClient.publishSecureAll(
@@ -116,7 +144,7 @@ object CarRemoteActions {
                     }
                     if (pub.isSuccess) {
                         withContext(Dispatchers.IO) {
-                            SentryNtfyClient.awaitSecureAck(ntfy.serverUrl, ntfy.topic, reqId, maxWaitMs = 16_000L)
+                            SentryNtfyClient.awaitSecureAck(ntfy.serverUrl, ntfy.topic, reqId, maxWaitMs = ntfyTimeoutMs)
                         }
                     } else {
                         null
@@ -187,16 +215,19 @@ object CarRemoteActions {
                             return ActionOutcome(false, body)
                         }
                     }
-                onStatus(appCtx.getString(R.string.car_action_secure_all_cloud_fallback))
+                if (!skipRemoteNtfy) {
+                    onStatus(appCtx.getString(R.string.car_action_secure_all_cloud_fallback))
+                }
             }
 
-            // Cloud fallback: serialize WINDOW_CLOSE -> TRUNK_LOCK (+ wait until closed) -> LOCK (+ wait
-            // until locked) -> SENTINEL_ON through CloudCommandChain so earlier commands finish cleanly.
+            // Cloud fallback: serialize WINDOW_CLOSE (when needed) -> TRUNK_LOCK (+ wait until closed)
+            // -> LOCK (+ wait until locked) -> SENTINEL_ON (only if not already armed).
             val steps = mutableListOf<String>()
-            if (CloudCommandChain.sendCommand(deps.control, Command.WINDOW_CLOSE, minGapMs = 2_000L) is CallResult.Ok) {
-                steps += "windows"
+            if (anyWinOpen || !skipNtfyWhenSafeAndClosed) {
+                if (CloudCommandChain.sendCommand(deps.control, Command.WINDOW_CLOSE, minGapMs = 2_000L) is CallResult.Ok) {
+                    steps += "windows"
+                }
             }
-            val curSafety = deps.vehicleState.state.value?.additionalVehicleStatus?.drivingSafetyStatus
             val trunkOpen = curSafety?.trunkOpenStatus?.let { it.isNotBlank() && it != "0" } == true
             if (trunkOpen && deps.capabilities.state.value.forVehicle(deps.config.current().vin).tailgate) {
                 if (CloudCommandChain.sendCommand(deps.control, Command.TRUNK_LOCK, minGapMs = 2_500L) is CallResult.Ok) {
@@ -253,7 +284,21 @@ object CarRemoteActions {
             )
             if (verifiedSafety != null && lockedNow && openDoors.isEmpty()) {
                 if (wantSentry) {
-                    if (CloudCommandChain.sendCommand(deps.control, Command.SENTINEL_ON, minGapMs = 2_500L) is CallResult.Ok) {
+                    // Double-check whether Auto-Sentry already armed Sentry before sending SENTINEL_ON.
+                    val mergedNow = TelemetryMerger.merge(
+                        car = CarBridgeStore.get(appCtx).currentLiveStatus(),
+                        cloud = verifyBean,
+                        cloudControlState = deps.vehicleState.controlState.value,
+                        cloudControlStateTsMs = deps.vehicleState.controlStateUpdatedAtMs.value,
+                    )
+                    val alreadyArmed = (mergedNow.sentry?.value ?: 0) >= 2
+                    if (alreadyArmed) {
+                        steps += appCtx.getString(R.string.car_action_sentry_armed_short)
+                        SentryLockWidget.updateState(appCtx, armed = true)
+                        if (ntfy.enabled && ntfy.isConfigured) {
+                            SentryNtfyWorker.startParkedWatch(appCtx)
+                        }
+                    } else if (CloudCommandChain.sendCommand(deps.control, Command.SENTINEL_ON, minGapMs = 2_500L) is CallResult.Ok) {
                         steps += appCtx.getString(R.string.car_action_sentry_armed_short)
                         SentryLockWidget.updateState(appCtx, armed = true)
                         if (ntfy.enabled && ntfy.isConfigured) {

@@ -80,11 +80,12 @@ fun ChargingTrackerSection(
     var showAllCharges by remember { mutableStateOf(false) }
 
     val availableMonths = remember(state) { state.availableMonths() }
+    var period by remember { mutableStateOf(LogPeriod.MONTH) }
     var selectedMonth by remember { mutableStateOf(YearMonthKey.fromEpochMillis(System.currentTimeMillis())) }
     val activeMonth = if (selectedMonth in availableMonths) selectedMonth else availableMonths.first()
     val monthIdx = availableMonths.indexOf(activeMonth)
-    val summary = remember(state, activeMonth) { state.monthlySummary(activeMonth) }
-    val monthCharges = remember(state, activeMonth) { state.chargesForMonth(activeMonth) }
+    val summary = remember(state, period, activeMonth) { state.periodSummary(period, activeMonth) }
+    val monthCharges = remember(state, period, activeMonth) { state.chargesForPeriod(period, activeMonth) }
     val fmtDate = remember { SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()) }
 
     fun triggerSync() {
@@ -124,20 +125,20 @@ fun ChargingTrackerSection(
         syncing -> stringResource(R.string.car_bridge_sync_pill_syncing)
         state.lastSyncedAtMs > 0L -> {
             val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(state.lastSyncedAtMs))
-            val via = com.openzeekr.app.ui.UiTokenFormat.formatCarLogsTransport(ctx, state.lastTransport)
-            "$via · $clock"
+            stringResource(R.string.car_logs_synced_at_fmt, clock)
         }
         else -> stringResource(R.string.car_logs_pill_offline_ready)
     }
     val badgeColor = when {
         syncing -> Brand.accent
-        state.lastSyncedAtMs > 0L -> Brand.good
         else -> Brand.muted
     }
 
     val content: @Composable () -> Unit = {
-        // Month switcher (< Dec 2026 >)
-        if (availableMonths.size > 1) {
+        PeriodSelectorRow(selected = period, onSelect = { period = it })
+
+        // Month switcher (< Dec 2026 >) when viewing a single month
+        if (period == LogPeriod.MONTH && availableMonths.size > 1) {
             MonthSwitcherBar(
                 label = activeMonth.formatLabel(),
                 canGoOlder = monthIdx < availableMonths.lastIndex,
@@ -147,7 +148,7 @@ fun ChargingTrackerSection(
             )
         }
 
-        // Monthly KPI strip
+        // KPI strip
         Row(
             Modifier
                 .fillMaxWidth()
@@ -155,13 +156,13 @@ fun ChargingTrackerSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LogKpiBox(
-                label = stringResource(R.string.car_logs_month_kwh),
+                label = stringResource(if (period == LogPeriod.MONTH) R.string.car_logs_month_kwh else R.string.car_logs_period_kwh),
                 value = String.format(Locale.US, "%.1f kWh", summary.totalChargedKwh),
                 tint = Brand.accent,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             LogKpiBox(
-                label = stringResource(R.string.car_logs_month_cost),
+                label = stringResource(if (period == LogPeriod.MONTH) R.string.car_logs_month_cost else R.string.car_logs_period_cost),
                 value = state.tariffs.formatMoney(summary.totalChargeCost),
                 tint = Brand.good,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -174,17 +175,46 @@ fun ChargingTrackerSection(
             )
         }
 
-        // Cost per km + Home vs Public breakdown pill row
-        val splitShape = RoundedCornerShape(10.dp)
+        // Cost per km + Home vs Public breakdown pill row + visual split bar
+        val splitShape = RoundedCornerShape(12.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(splitShape)
                 .background(Brand.surface2)
-                .border(0.6.dp, Brand.cardBorder, splitShape)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+                .then(if (Brand.isStudio) Modifier else Modifier.border(0.6.dp, Brand.cardBorder, splitShape))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            if (summary.totalChargedKwh > 0.1) {
+                val homeFrac = (summary.homeKwh / summary.totalChargedKwh).toFloat().coerceIn(0f, 1f)
+                val pubFrac = (1f - homeFrac).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brand.surface3),
+                    horizontalArrangement = Arrangement.spacedBy(if (homeFrac > 0.01f && pubFrac > 0.01f) 2.dp else 0.dp),
+                ) {
+                    if (homeFrac > 0.01f) {
+                        Box(
+                            Modifier
+                                .weight(homeFrac)
+                                .fillMaxHeight()
+                                .background(Brand.good),
+                        )
+                    }
+                    if (pubFrac > 0.01f) {
+                        Box(
+                            Modifier
+                                .weight(pubFrac)
+                                .fillMaxHeight()
+                                .background(Brand.energy),
+                        )
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -238,7 +268,7 @@ fun ChargingTrackerSection(
                 StudioButton(
                     text = stringResource(R.string.car_logs_sync_btn),
                     modifier = Modifier.weight(1f),
-                    style = StudioButtonStyle.Primary,
+                    style = StudioButtonStyle.Tonal,
                     enabled = ntfyCfg.isConfigured,
                     busy = syncing,
                     onClick = ::triggerSync,
@@ -490,15 +520,18 @@ fun TripLogSection(
     var showAllTrips by remember { mutableStateOf(false) }
 
     val availableMonths = remember(state) { state.availableMonths() }
+    var period by remember { mutableStateOf(LogPeriod.MONTH) }
     var selectedMonth by remember { mutableStateOf(YearMonthKey.fromEpochMillis(System.currentTimeMillis())) }
     val activeMonth = if (selectedMonth in availableMonths) selectedMonth else availableMonths.first()
     val monthIdx = availableMonths.indexOf(activeMonth)
-    val summary = remember(state, activeMonth) { state.monthlySummary(activeMonth) }
-    val monthTrips = remember(state, activeMonth) { state.tripsForMonth(activeMonth) }
+    val summary = remember(state, period, activeMonth) { state.periodSummary(period, activeMonth) }
+    val monthTrips = remember(state, period, activeMonth) { state.tripsForPeriod(period, activeMonth) }
     val fmtDate = remember { SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()) }
 
     val content: @Composable () -> Unit = {
-        if (availableMonths.size > 1) {
+        PeriodSelectorRow(selected = period, onSelect = { period = it })
+
+        if (period == LogPeriod.MONTH && availableMonths.size > 1) {
             MonthSwitcherBar(
                 label = activeMonth.formatLabel(),
                 canGoOlder = monthIdx < availableMonths.lastIndex,
@@ -515,7 +548,7 @@ fun TripLogSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LogKpiBox(
-                label = stringResource(R.string.car_logs_month_dist),
+                label = stringResource(if (period == LogPeriod.MONTH) R.string.car_logs_month_dist else R.string.car_logs_period_km),
                 value = String.format(Locale.US, "%.1f km", summary.totalTripKm),
                 tint = Brand.accent,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -742,6 +775,31 @@ private fun MonthSwitcherBar(
 }
 
 @Composable
+private fun PeriodSelectorRow(
+    selected: LogPeriod,
+    onSelect: (LogPeriod) -> Unit,
+) {
+    val options = listOf(
+        LogPeriod.MONTH to stringResource(R.string.car_logs_period_month),
+        LogPeriod.THREE_MONTHS to stringResource(R.string.car_logs_period_3m),
+        LogPeriod.ALL to stringResource(R.string.car_logs_period_all),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { (p, label) ->
+            com.openzeekr.app.ui.StudioChip(
+                label = label,
+                selected = selected == p,
+                activeColor = Brand.accent,
+                onClick = { onSelect(p) },
+            )
+        }
+    }
+}
+
+@Composable
 private fun LogKpiBox(
     label: String,
     value: String,
@@ -758,14 +816,14 @@ private fun LogKpiBox(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(label, fontSize = 10.sp, lineHeight = 12.sp, color = Brand.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
-            value,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
+        com.openzeekr.app.ui.AutoSizeText(
+            text = value,
             color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
+            maxFontSize = 12.5.sp,
+            minFontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+            modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
         )
     }
 }

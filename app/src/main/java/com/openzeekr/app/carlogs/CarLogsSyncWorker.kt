@@ -74,9 +74,18 @@ class CarLogsSyncWorker(
         if (saved) {
             runCatching { refreshBtTelemetryOnce(applicationContext, ntfy.topic) }
         }
+        // Pull the just-finished trip/charge log + flush pending car_cfg over zero-data BT right when
+        // shifting into P (critical in Safe Zones where ntfy won't run after ACL disconnects).
+        val logsOutcome = runCatching {
+            syncNow(applicationContext, allowNtfyFallback = false)
+        }.getOrNull()
+        if (CarBridgeStore.get(applicationContext).current().syncRequested) {
+            runCatching { CarBridgeSyncWorker.syncNow(applicationContext, force = false) }
+        }
         Logx.d(
             "carlogs",
-            "BT park photo pull done: saved=$saved bytes=${parkPhoto?.jpegBytes?.size ?: 0}",
+            "BT park photo + pre-exit sync done: saved=$saved bytes=${parkPhoto?.jpegBytes?.size ?: 0} " +
+                "logs=${logsOutcome?.ok == true}(+${logsOutcome?.addedTrips ?: 0}t/+${logsOutcome?.addedCharges ?: 0}c)",
         )
         return Result.success()
     }
@@ -340,6 +349,15 @@ class CarLogsSyncWorker(
                 .build()
             WorkManager.getInstance(appCtx)
                 .enqueueUniqueWork(WORK_POST_DRIVE, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        /** Zero-data BT-only live telemetry pull when actively connected to the car head unit. */
+        suspend fun refreshBtTelemetryIfConnected(context: Context): Boolean {
+            val appCtx = context.applicationContext
+            val ntfy = SentryNtfyStore.get(appCtx).current()
+            if (!ntfy.isConfigured) return false
+            if (!CarBtBridgeClient.isCarBtLinkActive(appCtx)) return false
+            return refreshBtTelemetryOnce(appCtx, ntfy.topic)
         }
 
         private suspend fun refreshBtTelemetryOnce(context: Context, topic: String): Boolean =

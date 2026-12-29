@@ -47,6 +47,21 @@ class BtAutoSentryStore internal constructor(private val prefs: SharedPreference
     private val _state = MutableStateFlow(load())
     val state: StateFlow<BtAutoSentryConfig> = _state.asStateFlow()
 
+    private val _carBtConnected = MutableStateFlow(false)
+    /** Live Classic Bluetooth ACL connection state to the car head unit. */
+    val carBtConnected: StateFlow<Boolean> = _carBtConnected.asStateFlow()
+
+    fun setCarBtConnected(connected: Boolean) {
+        _carBtConnected.value = connected
+    }
+
+    /** Re-evaluates the live Classic BT link to the car head unit (ACL prefs + system reflection). */
+    fun refreshCarBtConnected(context: Context): Boolean {
+        val active = com.openzeekr.app.carbridge.CarBtBridgeClient.isCarBtLinkActive(context.applicationContext)
+        _carBtConnected.value = active
+        return active
+    }
+
     fun current(): BtAutoSentryConfig = _state.value
 
     fun reload() = synchronized(lock) {
@@ -112,6 +127,7 @@ class BtAutoSentryStore internal constructor(private val prefs: SharedPreference
             prefs.all.keys.filter { it.startsWith(KEY_ACL_PREFIX) }.forEach { edit.remove(it) }
             edit.apply()
         }
+        _carBtConnected.value = false
     }
 
     /** True if [mac] reconnected after the last disconnect broadcast. */

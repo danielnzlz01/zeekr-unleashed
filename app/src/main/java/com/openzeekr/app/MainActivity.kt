@@ -49,7 +49,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val appCtx = applicationContext
-        Thread({ com.openzeekr.app.carbridge.CarBtEventService.ensureRunningIfConnected(appCtx) }, "CarBtEventEnsure")
+        Thread({
+            com.openzeekr.app.btautosentry.BtAutoSentryStore.get(appCtx).refreshCarBtConnected(appCtx)
+            com.openzeekr.app.carbridge.CarBtEventService.ensureRunningIfConnected(appCtx)
+        }, "CarBtEventEnsure")
             .apply { isDaemon = true }
             .start()
     }

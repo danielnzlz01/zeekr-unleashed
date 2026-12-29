@@ -78,12 +78,14 @@ class BtAutoSentryReceiver : BroadcastReceiver() {
         if (action == BluetoothDevice.ACTION_ACL_CONNECTED) {
             store.onAclConnected(mac)
             if (BtAutoSentryStore.matchesTargetDevice(cfg.deviceMac, mac, name, isBonded = bonded)) {
+                store.setCarBtConnected(true)
                 com.openzeekr.app.carbridge.CarBridgeStore.get(appCtx).clearOfflineAutoSentryHint()
                 com.openzeekr.app.parkgate.CloudRemoteParkObserver.noteLocalBtActivity(appCtx)
                 com.openzeekr.app.energy.PhoneDriveSensorTracker.startDriveCapture(appCtx)
                 com.openzeekr.app.carbridge.CarBtBridgeClient.resetFailureCooldown()
                 com.openzeekr.app.carbridge.CarBtEventService.startIfConfigured(appCtx)
                 com.openzeekr.app.carlogs.CarLogsSyncWorker.enqueueBtAutoSync(appCtx)
+                com.openzeekr.app.carbridge.CarBridgeSyncWorker.enqueueBtCatchUpIfPending(appCtx)
                 ParkGateWorker.cancelAutomaticGate(appCtx)
                 SentryLockWidget.updateState(appCtx, armed = false)
                 AutomationStatusNotifier.dismiss(appCtx, ParkGateWorker.NOTIF_ID_ALERT)
@@ -151,6 +153,7 @@ class BtAutoSentryReceiver : BroadcastReceiver() {
             return
         }
 
+        store.setCarBtConnected(false)
         com.openzeekr.app.carbridge.CarBtEventService.stop(appCtx)
 
         com.openzeekr.app.parkgate.CloudRemoteParkObserver.noteLocalBtActivity(appCtx)

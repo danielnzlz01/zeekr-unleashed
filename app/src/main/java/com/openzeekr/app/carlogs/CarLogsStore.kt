@@ -235,18 +235,46 @@ data class CarLogsState(
     fun tripsForMonth(ym: YearMonthKey): List<TripLogEntry> =
         trips.filter { it.startSec > 0L && YearMonthKey.fromEpochMillis(it.startSec * 1000L) == ym }
 
+    fun chargesForPeriod(period: LogPeriod, ym: YearMonthKey, nowMs: Long = System.currentTimeMillis()): List<ChargeLogEntry> =
+        when (period) {
+            LogPeriod.MONTH -> chargesForMonth(ym)
+            LogPeriod.THREE_MONTHS -> {
+                val cutoffSec = (nowMs - 90L * 86_400_000L) / 1000L
+                charges.filter { it.startSec >= cutoffSec }
+            }
+            LogPeriod.ALL -> charges
+        }
+
+    fun tripsForPeriod(period: LogPeriod, ym: YearMonthKey, nowMs: Long = System.currentTimeMillis()): List<TripLogEntry> =
+        when (period) {
+            LogPeriod.MONTH -> tripsForMonth(ym)
+            LogPeriod.THREE_MONTHS -> {
+                val cutoffSec = (nowMs - 90L * 86_400_000L) / 1000L
+                trips.filter { it.startSec >= cutoffSec }
+            }
+            LogPeriod.ALL -> trips
+        }
+
+    fun periodSummary(period: LogPeriod, ym: YearMonthKey, nowMs: Long = System.currentTimeMillis()): MonthlyLogsSummary =
+        summarize(chargesForPeriod(period, ym, nowMs), tripsForPeriod(period, ym, nowMs))
+
     fun monthlySummary(nowMs: Long = System.currentTimeMillis()): MonthlyLogsSummary =
         monthlySummary(YearMonthKey.fromEpochMillis(nowMs))
 
-    fun monthlySummary(ym: YearMonthKey): MonthlyLogsSummary {
-        val monthCharges = chargesForMonth(ym)
+    fun monthlySummary(ym: YearMonthKey): MonthlyLogsSummary =
+        summarize(chargesForMonth(ym), tripsForMonth(ym))
+
+    private fun summarize(
+        selCharges: List<ChargeLogEntry>,
+        selTrips: List<TripLogEntry>,
+    ): MonthlyLogsSummary {
         var homeKwh = 0.0
         var homeCost = 0.0
         var pubKwh = 0.0
         var pubCost = 0.0
         var homeCount = 0
         var pubCount = 0
-        for (c in monthCharges) {
+        for (c in selCharges) {
             val kwh = c.effectiveKwh(tariffs.batteryCapacityKwh)
             val cost = c.effectiveCost(tariffs)
             if (c.isHomeCharge(tariffs.homeZoneName)) {
@@ -262,11 +290,10 @@ data class CarLogsState(
         val totalKwh = homeKwh + pubKwh
         val totalCost = homeCost + pubCost
 
-        val monthTrips = tripsForMonth(ym)
-        val totalKm = monthTrips.sumOf { it.distKm }
-        val effList = monthTrips.mapNotNull { it.whPerKm(tariffs.batteryCapacityKwh) }
+        val totalKm = selTrips.sumOf { it.distKm }
+        val effList = selTrips.mapNotNull { it.whPerKm(tariffs.batteryCapacityKwh) }
         val avgWh = if (effList.isNotEmpty()) effList.average().toInt() else null
-        val regenList = monthTrips.filter { it.distKm >= 0.5 }.map { it.regenPct }
+        val regenList = selTrips.filter { it.distKm >= 0.5 }.map { it.regenPct }
         val avgRegen = if (regenList.isNotEmpty()) regenList.average().toInt() else null
 
         val blendedRate = if (totalKwh > 0.1) {
@@ -290,7 +317,7 @@ data class CarLogsState(
             publicKwh = pubKwh,
             publicCost = pubCost,
             totalTripKm = totalKm,
-            tripCount = monthTrips.size,
+            tripCount = selTrips.size,
             avgWhPerKm = avgWh,
             avgRegenPct = avgRegen,
             costPerKm = costPerKm,
@@ -298,6 +325,12 @@ data class CarLogsState(
             blendedRatePerKwh = blendedRate,
         )
     }
+}
+
+enum class LogPeriod {
+    MONTH,
+    THREE_MONTHS,
+    ALL,
 }
 
 data class ParsedLogsDelta(
