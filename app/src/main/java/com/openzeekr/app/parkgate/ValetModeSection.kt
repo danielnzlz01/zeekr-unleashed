@@ -169,6 +169,15 @@ fun ValetModeSection(
 
     @Composable
     fun SettingsBody() {
+        @Composable
+        fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+            if (Brand.isStudio) {
+                com.openzeekr.app.ui.StudioChip(label = label, selected = selected, onClick = onClick)
+            } else {
+                FilterChip(selected = selected, onClick = onClick, label = { Text(label, fontSize = 12.sp) })
+            }
+        }
+
         com.openzeekr.app.ui.PersistentCollapsibleDrawer(
             storageKey = com.openzeekr.app.ui.UiCollapseStore.KEY_AUTO_VALET_CFG,
             title = stringResource(R.string.valet_drawer_title),
@@ -182,16 +191,16 @@ fun ValetModeSection(
                     fontWeight = FontWeight.SemiBold,
                     color = Brand.text,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OptionChip(
+                        label = stringResource(R.string.valet_action_ask),
                         selected = cfg.unlockedAction == ValetUnlockedAction.ASK,
                         onClick = { store.update { it.copy(unlockedAction = ValetUnlockedAction.ASK) } },
-                        label = { Text(stringResource(R.string.valet_action_ask), fontSize = 12.sp) },
                     )
-                    FilterChip(
+                    OptionChip(
+                        label = stringResource(R.string.valet_action_auto),
                         selected = cfg.unlockedAction == ValetUnlockedAction.AUTO,
                         onClick = { store.update { it.copy(unlockedAction = ValetUnlockedAction.AUTO) } },
-                        label = { Text(stringResource(R.string.valet_action_auto), fontSize = 12.sp) },
                     )
                 }
             }
@@ -203,12 +212,12 @@ fun ValetModeSection(
                     fontWeight = FontWeight.SemiBold,
                     color = Brand.text,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ValetModeStore.SETTLED_DELAY_OPTIONS_MIN.forEach { mins ->
-                        FilterChip(
+                        OptionChip(
+                            label = stringResource(R.string.valet_settled_min_chip, mins),
                             selected = cfg.settledDelayMin == mins,
                             onClick = { store.update { it.copy(settledDelayMin = mins) } },
-                            label = { Text(stringResource(R.string.valet_settled_min_chip, mins), fontSize = 12.sp) },
                         )
                     }
                 }
@@ -221,7 +230,7 @@ fun ValetModeSection(
                     fontWeight = FontWeight.SemiBold,
                     color = Brand.text,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val options = listOf(
                         30 to R.string.valet_ext_30m,
                         60 to R.string.valet_ext_1h,
@@ -229,10 +238,10 @@ fun ValetModeSection(
                         180 to R.string.valet_ext_3h,
                     )
                     options.forEach { (mins, resId) ->
-                        FilterChip(
+                        OptionChip(
+                            label = stringResource(resId),
                             selected = cfg.autoExtendedWaitMin == mins,
                             onClick = { store.update { it.copy(autoExtendedWaitMin = mins) } },
-                            label = { Text(stringResource(resId), fontSize = 12.sp) },
                         )
                     }
                 }
@@ -259,12 +268,12 @@ fun ValetModeSection(
                     fontWeight = FontWeight.SemiBold,
                     color = Brand.text,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     com.openzeekr.app.carbridge.CarBridgeStore.VALET_SPEED_PRESETS_KMH.forEach { kmh ->
-                        FilterChip(
+                        OptionChip(
+                            label = stringResource(R.string.valet_speed_chip, kmh),
                             selected = bridge.valetMaxSpeedKmh == kmh,
                             onClick = { updateCarValet { it.copy(valetMaxSpeedKmh = kmh) } },
-                            label = { Text(stringResource(R.string.valet_speed_chip, kmh), fontSize = 12.sp) },
                         )
                     }
                 }
@@ -280,17 +289,17 @@ fun ValetModeSection(
                     fontSize = 11.sp,
                     color = Brand.muted,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     com.openzeekr.app.carbridge.CarBridgeStore.VALET_GEOFENCE_PRESETS_M.forEach { meters ->
                         val label = when {
                             meters <= 0 -> stringResource(R.string.telemetry_off)
                             meters >= 1000 && meters % 1000 == 0 -> stringResource(R.string.valet_geofence_km_chip, meters / 1000)
                             else -> stringResource(R.string.valet_geofence_m_chip, meters)
                         }
-                        FilterChip(
+                        OptionChip(
+                            label = label,
                             selected = bridge.valetGeofenceRadiusM == meters,
                             onClick = { updateCarValet { it.copy(valetGeofenceRadiusM = meters) } },
-                            label = { Text(label, fontSize = 12.sp) },
                         )
                     }
                 }
@@ -301,37 +310,53 @@ fun ValetModeSection(
                     fontWeight = FontWeight.SemiBold,
                     color = Brand.text,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     com.openzeekr.app.carbridge.CarBridgeStore.VALET_IDLE_PRESETS_MIN.forEach { mins ->
-                        FilterChip(
+                        OptionChip(
+                            label = stringResource(R.string.valet_settled_min_chip, mins),
                             selected = bridge.valetAutoLockIdleMin == mins,
                             onClick = { updateCarValet { it.copy(valetAutoLockIdleMin = mins) } },
-                            label = { Text(stringResource(R.string.valet_settled_min_chip, mins), fontSize = 12.sp) },
                         )
                     }
                 }
 
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.valet_enforce_comfort_title), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.valet_enforce_comfort_sub), fontSize = 11.sp, color = Brand.muted)
-                    }
-                    Switch(
+                if (Brand.isStudio) {
+                    StudioDivider()
+                    StudioSwitchRow(
+                        title = stringResource(R.string.valet_enforce_comfort_title),
+                        subtitle = stringResource(R.string.valet_enforce_comfort_sub),
                         checked = bridge.valetEnforceComfort,
                         onCheckedChange = { on -> updateCarValet { it.copy(valetEnforceComfort = on) } },
-                        colors = brandSwitchColors(Brand.good),
                     )
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.valet_cabin_warn_title), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.valet_cabin_warn_sub), fontSize = 11.sp, color = Brand.muted)
-                    }
-                    Switch(
+                    StudioSwitchRow(
+                        title = stringResource(R.string.valet_cabin_warn_title),
+                        subtitle = stringResource(R.string.valet_cabin_warn_sub),
                         checked = bridge.valetCabinWarnings,
                         onCheckedChange = { on -> updateCarValet { it.copy(valetCabinWarnings = on) } },
-                        colors = brandSwitchColors(Brand.good),
                     )
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.valet_enforce_comfort_title), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.valet_enforce_comfort_sub), fontSize = 11.sp, color = Brand.muted)
+                        }
+                        Switch(
+                            checked = bridge.valetEnforceComfort,
+                            onCheckedChange = { on -> updateCarValet { it.copy(valetEnforceComfort = on) } },
+                            colors = brandSwitchColors(Brand.good),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.valet_cabin_warn_title), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.valet_cabin_warn_sub), fontSize = 11.sp, color = Brand.muted)
+                        }
+                        Switch(
+                            checked = bridge.valetCabinWarnings,
+                            onCheckedChange = { on -> updateCarValet { it.copy(valetCabinWarnings = on) } },
+                            colors = brandSwitchColors(Brand.good),
+                        )
+                    }
                 }
             }
 

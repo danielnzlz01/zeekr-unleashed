@@ -937,7 +937,7 @@ private fun ChargeSheet(
                 stringResource(when { charging -> R.string.vehicle_charging; plugged -> R.string.vehicle_status_plugged_in; else -> R.string.vehicle_status_unplugged }),
                 when { charging -> Brand.energy; plugged -> Brand.accent; else -> Brand.muted },
             )
-        }) {
+        }, wide = true) {
             StudioChargeBody(
                 StudioChargeState(
                     soc = soc, range = range, charging = charging, plugged = plugged, powerKw = powerKw, phases = elec?.chargePhases,
@@ -1155,8 +1155,12 @@ private fun ClimateSheet(
 
     // The Studio page shows defrost as a tile; like the classic pill it starts from the car's report.
     var defrostOn by remember(climate?.defrostOn) { mutableStateOf(climate?.defrostOn == true) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet,
-        containerColor = if (Brand.isStudio) Brand.bg else MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        sheetMaxWidth = if (Brand.isStudio) 760.dp else androidx.compose.material3.BottomSheetDefaults.SheetMaxWidth,
+        containerColor = if (Brand.isStudio) Brand.bg else MaterialTheme.colorScheme.surface,
+    ) {
         if (Brand.isStudio) {
             fun deg(v: String?) = v?.toDoubleOrNull()?.let { context.getString(R.string.vehicle_deg, Math.round(it).toString()) }
             StudioClimate(
@@ -1296,7 +1300,7 @@ private fun FridgeSheet(
         onCmd(Command.FRIDGE_ON, onParams())
     }
     if (Brand.isStudio) {
-        StudioSheet(onDismiss, stringResource(R.string.vehicle_refrigerator)) {
+        StudioSheet(onDismiss, stringResource(R.string.vehicle_refrigerator), wide = true) {
             StudioFridgeBody(
                 temp = temp, on = on, constTemp = constTemp,
                 onMinus = { if (temp > -6.0) { temp -= 1.0; dirty = true } },

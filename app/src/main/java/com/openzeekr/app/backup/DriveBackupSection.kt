@@ -170,10 +170,11 @@ fun DriveBackupSection(
 
         com.openzeekr.app.ui.PersistentCollapsibleDrawer(
             storageKey = com.openzeekr.app.ui.UiCollapseStore.KEY_SETTINGS_DRIVE_BACKUP,
-            title = stringResource(R.string.backup_drawer_title),
+            title = if (Brand.isStudio && !state.hasTarget) stringResource(R.string.backup_title) else stringResource(R.string.backup_drawer_title),
             summary = backupDrawerSummary,
             defaultExpanded = false,
             summaryColor = if (state.hasTarget) Brand.good else Brand.energy,
+            plain = Brand.isStudio && !state.hasTarget,
         ) {
             Text(
                 text = stringResource(R.string.backup_desc_short),
@@ -255,8 +256,10 @@ fun DriveBackupSection(
 
     if (Brand.isStudio) {
         StudioCard(modifier) {
-            StudioCardTitle(stringResource(R.string.backup_title)) {
-                StudioPill(statusBadge, badgeColor)
+            if (state.hasTarget) {
+                StudioCardTitle(stringResource(R.string.backup_title)) {
+                    StudioPill(statusBadge, badgeColor)
+                }
             }
             body()
         }

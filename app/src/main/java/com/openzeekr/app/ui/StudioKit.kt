@@ -364,6 +364,50 @@ fun StudioChoiceTile(
     }
 }
 
+/** Compact selectable pill chip matching the Studio palette (replaces raw M3 FilterChip inside Studio cards). */
+@Composable
+fun StudioChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    activeColor: Color = Brand.accent,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                when {
+                    !enabled -> Brand.surface2.copy(alpha = 0.55f)
+                    selected -> Brand.tint(activeColor)
+                    else -> Brand.surface2
+                },
+            )
+            .then(
+                if (selected && enabled) Modifier.border(1.dp, activeColor, shape)
+                else Modifier,
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Medium,
+            color = when {
+                !enabled -> Brand.muted.copy(alpha = 0.65f)
+                selected -> activeColor
+                else -> Brand.text
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Minus, a value, plus. [minusDescription] / [plusDescription] are what a screen reader says for the buttons. */
 @Composable
 fun StudioStepper(
@@ -470,13 +514,15 @@ fun StudioTextField(
 @Composable
 fun StudioSheet(
     onDismiss: () -> Unit, title: String, subtitle: String? = null,
-    trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+    wide: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        sheetMaxWidth = 540.dp,
+        sheetMaxWidth = if (wide) 760.dp else 540.dp,
         containerColor = Brand.bg,
     ) {
         Column(

@@ -164,6 +164,7 @@ fun PersistentCollapsibleDrawer(
     defaultExpanded: Boolean = false,
     modifier: Modifier = Modifier,
     summaryColor: Color = Brand.accent,
+    plain: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val (expanded, onToggle) = rememberPersistentExpanded(storageKey, defaultExpanded)
@@ -174,6 +175,7 @@ fun PersistentCollapsibleDrawer(
         onToggle = onToggle,
         modifier = modifier,
         summaryColor = summaryColor,
+        plain = plain,
         content = content,
     )
 }
@@ -186,15 +188,22 @@ fun CollapsibleDrawerShell(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     summaryColor: Color = Brand.accent,
+    plain: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val chevronDeg by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "drawer_chevron",
     )
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (plain) 12.dp else 8.dp)) {
+        val headerMod = if (plain) {
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onToggle)
+                .padding(vertical = 2.dp)
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(Brand.surface2)
@@ -206,15 +215,19 @@ fun CollapsibleDrawerShell(
                     },
                 )
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 13.dp, vertical = 10.dp),
+                .padding(horizontal = 13.dp, vertical = 10.dp)
+        }
+        Row(
+            modifier = headerMod,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp,
+                    fontFamily = if (plain) Brand.display else null,
+                    fontSize = if (plain) 16.sp else 12.5.sp,
+                    lineHeight = if (plain) 20.sp else 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Brand.text,
                     maxLines = 2,
@@ -223,10 +236,10 @@ fun CollapsibleDrawerShell(
                 if (summary.isNotBlank()) {
                     Text(
                         text = summary,
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
+                        fontSize = if (plain) 12.5.sp else 11.5.sp,
+                        lineHeight = if (plain) 16.sp else 15.sp,
                         color = summaryColor,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (plain) FontWeight.Normal else FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
