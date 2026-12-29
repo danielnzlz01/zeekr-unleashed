@@ -338,6 +338,7 @@
     <string name="car_quick_actions_grp_exterior">Exterior y accesos</string>
     <string name="car_quick_actions_grp_climate">Clima y asientos</string>
     <string name="car_qa_camp">Modo Camping</string>
+    <string name="car_qa_park_comfort">Confort al Estacionar</string>
     <string name="car_qa_theater">Modo Cine</string>
     <string name="car_qa_smart_comfort">Confort Inteligente</string>
     <string name="car_qa_mirror_fold">Plegar / Abrir espejos</string>

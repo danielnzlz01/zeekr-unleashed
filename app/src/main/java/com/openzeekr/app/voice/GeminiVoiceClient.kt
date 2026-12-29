@@ -287,9 +287,9 @@ object GeminiVoiceClient {
                 ))
                 add(fnDecl(
                     name = "trigger_car_action",
-                    desc = "Trigger car-native ECARX quick actions: camp_on, camp_off, camp_toggle, theater_toggle, mirror_fold, smart_comfort, defrost_rear, recirc_toggle, close_doors, or sentry_warn.",
+                    desc = "Trigger car-native ECARX quick actions: camp_on, camp_off, camp_toggle, park_comfort_on, park_comfort_off, park_comfort_toggle, theater_toggle, mirror_fold, smart_comfort, defrost_rear, recirc_toggle, close_doors, or sentry_warn.",
                     props = mapOf(
-                        "action" to ("STRING" to "camp_on, camp_off, camp_toggle, theater_toggle, mirror_fold, smart_comfort, defrost_rear, recirc_toggle, close_doors, or sentry_warn"),
+                        "action" to ("STRING" to "camp_on, camp_off, camp_toggle, park_comfort_on, park_comfort_off, park_comfort_toggle, theater_toggle, mirror_fold, smart_comfort, defrost_rear, recirc_toggle, close_doors, or sentry_warn"),
                     ),
                     required = listOf("action"),
                 ))
