@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -217,20 +218,11 @@ fun SentryNtfySection(
 
     if (Brand.isStudio) {
         StudioCard(modifier) {
-            StudioCardTitle(
-                stringResource(R.string.sentry_ntfy_title),
-                stringResource(R.string.sentry_ntfy_sub),
-            ) {
-                StudioPill(
-                    stringResource(if (cfg.enabled && cfg.isConfigured) R.string.vehicle_state_on else R.string.sec_off),
-                    if (cfg.enabled && cfg.isConfigured) Brand.good else Brand.muted,
-                )
-            }
-
             StudioSwitchRow(
-                title = stringResource(R.string.sentry_ntfy_toggle),
+                title = stringResource(R.string.sentry_ntfy_title),
                 checked = cfg.enabled,
-                subtitle = if (cfg.lastSyncSummary.isNotBlank()) cfg.lastSyncSummary else null,
+                subtitle = cfg.lastSyncSummary.ifBlank { stringResource(R.string.sentry_ntfy_sub_short) },
+                icon = Icons.Outlined.PhotoCamera,
                 onCheckedChange = ::setEnabled,
             )
 
@@ -300,6 +292,7 @@ fun SentryNtfySection(
                             text = stringResource(R.string.usb_browser_btn),
                             modifier = Modifier.weight(1f),
                             style = StudioButtonStyle.Tonal,
+                            trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             enabled = cfg.isConfigured,
                             onClick = { showUsbBrowser = true },
                         )
@@ -804,7 +797,7 @@ private fun OnDemandSnapshotBlock(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            stringResource(R.string.sentry_ntfy_snap_header),
+            stringResource(if (isStudio) R.string.sentry_ntfy_snap_header_clean else R.string.sentry_ntfy_snap_header),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = Brand.text,
@@ -850,9 +843,10 @@ private fun OnDemandSnapshotBlock(
             if (isStudio) {
                 StudioButton(
                     text = stringResource(
-                        if (isWaiting) R.string.sentry_ntfy_snap_waiting_btn else R.string.sentry_ntfy_snap_btn,
+                        if (isWaiting) R.string.sentry_ntfy_snap_waiting_btn else R.string.sentry_ntfy_snap_btn_clean,
                     ),
                     modifier = Modifier.weight(1f),
+                    icon = if (isWaiting) null else Icons.Outlined.PhotoCamera,
                     busy = isWaiting,
                     enabled = !isWaiting,
                     onClick = onSnapNow,

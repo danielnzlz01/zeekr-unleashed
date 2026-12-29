@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -244,6 +246,7 @@ fun ChargingTrackerSection(
                 StudioButton(
                     text = stringResource(R.string.car_logs_tariffs_btn),
                     style = StudioButtonStyle.Tonal,
+                    trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     onClick = { showTariffDialog = true },
                 )
                 if (state.charges.isNotEmpty() || state.trips.isNotEmpty()) {
@@ -288,7 +291,7 @@ fun ChargingTrackerSection(
 
         if (monthCharges.isEmpty()) {
             Text(
-                text = stringResource(R.string.car_logs_charges_empty),
+                text = stringResource(R.string.car_logs_charges_empty_short),
                 fontSize = 12.sp,
                 color = Brand.muted,
             )
@@ -424,7 +427,7 @@ fun ChargingTrackerSection(
         StudioCard(modifier) {
             StudioCardTitle(
                 stringResource(R.string.trackers_charging_title),
-                stringResource(R.string.car_logs_charging_sub),
+                stringResource(R.string.charging_tracker_sub_short),
             ) {
                 StudioPill(badgeText, badgeColor)
             }
@@ -533,7 +536,7 @@ fun TripLogSection(
 
         if (monthTrips.isEmpty()) {
             Text(
-                text = stringResource(R.string.car_logs_trips_empty),
+                text = stringResource(R.string.car_logs_trips_empty_short),
                 fontSize = 12.sp,
                 color = Brand.muted,
             )
@@ -667,7 +670,7 @@ fun TripLogSection(
         StudioCard(modifier) {
             StudioCardTitle(
                 stringResource(R.string.car_logs_trips_title),
-                stringResource(R.string.car_logs_trips_sub),
+                stringResource(R.string.trip_log_sub_short),
             ) {
                 StudioPill("${summary.tripCount}", Brand.accent)
             }
@@ -745,13 +748,13 @@ private fun LogKpiBox(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
             .clip(shape)
-            .background(tint.copy(alpha = 0.11f))
-            .border(0.6.dp, tint.copy(alpha = 0.25f), shape)
-            .padding(horizontal = 7.dp, vertical = 8.dp),
+            .background(if (Brand.isStudio) Brand.surface2 else tint.copy(alpha = 0.11f))
+            .then(if (Brand.isStudio) Modifier else Modifier.border(0.6.dp, tint.copy(alpha = 0.25f), shape))
+            .padding(horizontal = 9.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(label, fontSize = 10.sp, lineHeight = 12.sp, color = Brand.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)

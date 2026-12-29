@@ -273,7 +273,9 @@ fun FoldableDualPaneVehicle(
                 CompanionSwitcherBar(
                     selected = companionPane,
                     onSelect = onSelectCompanion,
-                    onExpand = { onExpandCompanion(companionPane) },
+                    onExpand = if (companionPane == CompanionPane.TELEMETRY) null else {
+                        { onExpandCompanion(companionPane) }
+                    },
                 )
                 AnimatedContent(
                     targetState = companionPane,
@@ -300,7 +302,7 @@ fun FoldableDualPaneVehicle(
 private fun CompanionSwitcherBar(
     selected: CompanionPane,
     onSelect: (CompanionPane) -> Unit,
-    onExpand: () -> Unit,
+    onExpand: (() -> Unit)?,
 ) {
     val studio = Brand.isStudio
     val capsuleBg = if (studio) Brand.surface else MaterialTheme.colorScheme.surfaceVariant
@@ -361,20 +363,22 @@ private fun CompanionSwitcherBar(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(capsuleBg)
-                .clickable(role = Role.Button, onClick = onExpand),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.OpenInFull,
-                contentDescription = stringResource(R.string.foldable_expand_pane_cd),
-                tint = Brand.muted,
-                modifier = Modifier.size(16.dp),
-            )
+        if (onExpand != null) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(capsuleBg)
+                    .clickable(role = Role.Button, onClick = onExpand),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInFull,
+                    contentDescription = stringResource(R.string.foldable_expand_pane_cd),
+                    tint = Brand.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
