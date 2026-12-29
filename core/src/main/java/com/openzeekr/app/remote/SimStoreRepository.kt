@@ -100,6 +100,7 @@ internal data class UnicomSession(
     val token: String,
     val iccid: String,
     val shopNo: String?,
+    val isPreRedirect: Boolean = false,
 )
 
 @Serializable
@@ -163,17 +164,20 @@ class SimStoreRepository(
 
     private val unicomJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private val unicomApi: UnicomStoreApi by lazy {
-        val ok = OkHttpClient.Builder()
+    private val unicomOkHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder()
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(12, TimeUnit.SECONDS)
             .build()
+    }
+
+    private val unicomApi: UnicomStoreApi by lazy {
         Retrofit.Builder()
             .baseUrl("https://tms-latam.cu-sc.com:18100/")
-            .client(ok)
+            .client(unicomOkHttp)
             .addConverterFactory(unicomJson.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(UnicomStoreApi::class.java)
@@ -347,9 +351,67 @@ class SimStoreRepository(
     }
 
     private suspend fun queryUnicomBalance(jump: SimStoreJumpInfo): UnicomQueryOutcome {
-        val session = parseUnicomSession(jump.jumpUrl)
+        val initial = parseUnicomSession(jump.jumpUrl)
+        if (initial != null) {
+            val direct = queryWithSession(initial, tag = if (initial.isPreRedirect) "direct" else "auth")
+            if (direct is UnicomQueryOutcome.Ok || !initial.isPreRedirect) {
+                return direct
+            }
+            Logx.d("simstore", "direct pre-redirect query did not succeed; resolving redirect hop")
+        }
+
+        val resolvedUrl = resolveUnicomRedirectUrl(jump.jumpUrl)
+            ?: return UnicomQueryOutcome.Err("Unsupported SIM store session format.")
+        val redirectedSession = parseUnicomSession(resolvedUrl)
             ?: return UnicomQueryOutcome.Err("Unsupported SIM store session format.")
 
+        // Upgrade cachedJump to the resolved post-redirect URL so Recharge skips the 302 hop too.
+        validateJumpUrl(resolvedUrl)?.let { resolvedInfo ->
+            synchronized(cacheLock) {
+                val cur = cachedJump
+                if (cur != null && cur.info.jumpUrl == jump.jumpUrl) {
+                    cachedJump = cur.copy(info = resolvedInfo)
+                }
+            }
+        }
+
+        return queryWithSession(redirectedSession, tag = "redirect")
+    }
+
+    private fun resolveUnicomRedirectUrl(jumpUrl: String): String? {
+        val parsed = jumpUrl.toHttpUrlOrNull() ?: return null
+        if (!parsed.isHttps || !isUnicomHost(parsed.host)) return null
+        return try {
+            val req = okhttp3.Request.Builder()
+                .url(parsed)
+                .get()
+                .header("Accept", "text/html,application/xhtml+xml,*/*")
+                .build()
+            unicomOkHttp.newCall(req).execute().use { resp ->
+                val loc = resp.header("Location")?.trim()?.takeIf { it.isNotEmpty() }
+                if (loc != null) {
+                    val resolved = parsed.resolve(loc)?.toString() ?: loc
+                    val rUrl = resolved.toHttpUrlOrNull()
+                    Logx.d(
+                        "simstore",
+                        "redirect http=${resp.code} locHost=${rUrl?.host} locPath=${rUrl?.encodedPath} hasAuth=${extractAuthParam(rUrl?.queryParameter("auth"), rUrl?.fragment) != null}",
+                    )
+                    if (rUrl != null && rUrl.isHttps && isUnicomHost(rUrl.host)) resolved else null
+                } else {
+                    val body = runCatching { resp.body?.string()?.take(8192) }.getOrNull().orEmpty()
+                    val match = AUTH_LINK_REGEX.find(body)?.value
+                    Logx.d("simstore", "redirect http=${resp.code} no Location header (bodyAuthMatch=${match != null})")
+                    match?.let { parsed.resolve(it)?.toString() }
+                        ?.takeIf { u -> u.toHttpUrlOrNull()?.let { it.isHttps && isUnicomHost(it.host) } == true }
+                }
+            }
+        } catch (e: Exception) {
+            Logx.w("simstore", "redirect resolve error: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun queryWithSession(session: UnicomSession, tag: String): UnicomQueryOutcome {
         return try {
             val base = session.apiBaseUrl
             val currHeaders = unicomHeaders(session.token)
@@ -390,7 +452,7 @@ class SimStoreRepository(
             }
 
             if (currEnv?.isAuthExpired == true || effEnv?.isAuthExpired == true) {
-                Logx.w("simstore", "unicom auth expired (curr=${currEnv?.codeInt} eff=${effEnv?.codeInt})")
+                Logx.w("simstore", "unicom[$tag] auth expired (curr=${currEnv?.codeInt} eff=${effEnv?.codeInt})")
                 return UnicomQueryOutcome.AuthExpired
             }
 
@@ -399,28 +461,29 @@ class SimStoreRepository(
             val pendPlans = if (pendEnv?.isOk == true) parseUnicomPlanList(pendEnv.data, pending = true) else emptyList()
 
             if (currEnv == null && effEnv == null) {
+                Logx.w("simstore", "unicom[$tag] timed out")
                 return UnicomQueryOutcome.Err("SIM store timed out.")
             }
             if (currEnv != null && !currEnv.isOk && effEnv != null && !effEnv.isOk) {
-                Logx.w("simstore", "unicom rejected curr=${currEnv.codeInt} eff=${effEnv.codeInt}")
+                Logx.w("simstore", "unicom[$tag] rejected curr=${currEnv.codeInt} eff=${effEnv.codeInt}")
                 return UnicomQueryOutcome.Err("Couldn't read SIM store balance.")
             }
 
             val balance = buildBalance(currPlans, effPlans, pendPlans)
             Logx.d(
                 "simstore",
-                "balance ok active=${balance.activePlans.size} pending=${balance.pendingPlans.size} " +
+                "balance[$tag] ok active=${balance.activePlans.size} pending=${balance.pendingPlans.size} " +
                     "remainMb=${balance.remainMb?.toInt()} totalMb=${balance.totalMb?.toInt()} unlimited=${balance.unlimited}",
             )
             UnicomQueryOutcome.Ok(balance)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (http: HttpException) {
-            Logx.w("simstore", "unicom HTTP ${http.code()}")
+            Logx.w("simstore", "unicom[$tag] HTTP ${http.code()}")
             if (http.code() == 401 || http.code() == 403) UnicomQueryOutcome.AuthExpired
             else UnicomQueryOutcome.Err("SIM store unavailable (HTTP ${http.code()}).")
         } catch (e: Exception) {
-            Logx.w("simstore", "unicom error: ${e.javaClass.simpleName}: ${e.message}")
+            Logx.w("simstore", "unicom[$tag] error: ${e.javaClass.simpleName}: ${e.message}")
             UnicomQueryOutcome.Err("Couldn't refresh SIM store balance.")
         }
     }
@@ -438,9 +501,14 @@ class SimStoreRepository(
         private const val UNICOM_APP_ID = "2880b89e1e914a27a3c1957522ee9827"
         private const val UNICOM_REQUEST_FROM = "zeekr-online-store-h5"
         private const val UNICOM_SM4_KEY_HEX = "283f3cf2a8f94a62ae88ed5132497766"
+        private const val UNICOM_STORE_PATH = "/zeekr-online-store-h5/"
         private const val LONG_TERM_SENTINEL = "9999-12-31"
 
         private val SIZE_REGEX = Regex("""^\s*([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB|B)?\s*$""", RegexOption.IGNORE_CASE)
+        private val AUTH_LINK_REGEX = Regex("""(?:https://[A-Za-z0-9.-]+(?::\d+)?)?/zeekr-online-store-h5/#/home\?auth=[0-9a-fA-F]+""")
+
+        internal fun isUnicomHost(host: String): Boolean =
+            host.equals("cu-sc.com", ignoreCase = true) || host.endsWith(".cu-sc.com", ignoreCase = true)
 
         /** True only for Latin America / Mexico accounts (`LA` + `MX`). */
         fun isRechargeSupported(regionCode: String, countryCode: String): Boolean =
@@ -512,34 +580,54 @@ class SimStoreRepository(
         }
 
         /**
-         * Parses a China Unicom LATAM `jumpUrl` (strictly HTTPS on a `cu-sc.com` host) by
-         * extracting `auth` from the fragment or query string and decrypting it via SM4-ECB.
+         * Parses a China Unicom LATAM `jumpUrl` (strictly HTTPS on a `cu-sc.com` host):
+         * 1. Post-redirect H5 URL (`.../zeekr-online-store-h5/#/home?auth=<SM4_HEX>`) — decrypts
+         *    `auth` via SM4-ECB (`isPreRedirect = false`).
+         * 2. Pre-redirect handoff URL (`.../oversea-online-store-h5/index?iccid=...&shopNo=...&token=...`)
+         *    — extracts plaintext `token` & `iccid` directly (`isPreRedirect = true`).
          */
         internal fun parseUnicomSession(jumpUrl: String): UnicomSession? {
             val url = jumpUrl.trim().toHttpUrlOrNull() ?: return null
-            if (!url.isHttps) return null
-            if (!url.host.equals("cu-sc.com", ignoreCase = true) &&
-                !url.host.endsWith(".cu-sc.com", ignoreCase = true)
-            ) return null
+            if (!url.isHttps || !isUnicomHost(url.host)) return null
 
-            val authHex = extractAuthParam(url.queryParameter("auth"), url.fragment) ?: return null
-            val decrypted = decryptSm4EcbHex(authHex, UNICOM_SM4_KEY_HEX) ?: return null
-            val decoded = runCatching { URLDecoder.decode(decrypted, "UTF-8") }.getOrDefault(decrypted)
-
-            val params = decoded.split("&").mapNotNull { pair ->
-                val idx = pair.indexOf('=')
-                if (idx <= 0) null
-                else pair.substring(0, idx) to pair.substring(idx + 1)
-            }.toMap()
-
-            val token = params["token"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            val iccid = params["iccid"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            val shopNo = params["shopNo"]?.trim()?.takeIf { it.isNotEmpty() }
-
-            val basePath = url.encodedPath.let { p -> if (p.endsWith("/")) p else "$p/" }
             val portPart = if (url.port == 443) "" else ":${url.port}"
-            val apiBase = "https://${url.host}$portPart${basePath}api/"
-            return UnicomSession(apiBaseUrl = apiBase, token = token, iccid = iccid, shopNo = shopNo)
+
+            // Case 1: post-redirect SM4-encrypted auth parameter (in fragment or query).
+            val authHex = extractAuthParam(url.queryParameter("auth"), url.fragment)
+            if (authHex != null) {
+                val decrypted = decryptSm4EcbHex(authHex, UNICOM_SM4_KEY_HEX) ?: return null
+                val decoded = runCatching { URLDecoder.decode(decrypted, "UTF-8") }.getOrDefault(decrypted)
+                val params = decoded.split("&").mapNotNull { pair ->
+                    val idx = pair.indexOf('=')
+                    if (idx <= 0) null
+                    else pair.substring(0, idx) to pair.substring(idx + 1)
+                }.toMap()
+                val token = params["token"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                val iccid = params["iccid"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                val shopNo = params["shopNo"]?.trim()?.takeIf { it.isNotEmpty() }
+                val basePath = url.encodedPath.let { p -> if (p.endsWith("/")) p else "$p/" }
+                val apiBase = "https://${url.host}$portPart${basePath}api/"
+                return UnicomSession(
+                    apiBaseUrl = apiBase,
+                    token = token,
+                    iccid = iccid,
+                    shopNo = shopNo,
+                    isPreRedirect = false,
+                )
+            }
+
+            // Case 2: pre-redirect handoff URL carrying plaintext token + iccid query params.
+            val directToken = url.queryParameter("token")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val directIccid = url.queryParameter("iccid")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val directShopNo = url.queryParameter("shopNo")?.trim()?.takeIf { it.isNotEmpty() }
+            val apiBase = "https://${url.host}$portPart${UNICOM_STORE_PATH}api/"
+            return UnicomSession(
+                apiBaseUrl = apiBase,
+                token = directToken,
+                iccid = directIccid,
+                shopNo = directShopNo,
+                isPreRedirect = true,
+            )
         }
 
         internal fun extractAuthParam(queryAuth: String?, fragment: String?): String? {

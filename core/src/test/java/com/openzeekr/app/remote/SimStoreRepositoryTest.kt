@@ -70,9 +70,23 @@ class SimStoreRepositoryTest {
         assertEquals("S01", session?.shopNo)
         assertEquals("89520001234567890", session?.iccid)
         assertEquals("https://tms-latam.cu-sc.com:18100/zeekr-online-store-h5/api/", session?.apiBaseUrl)
+        assertFalse(session?.isPreRedirect ?: true)
 
         // Rejects non-Unicom hosts even with valid auth ciphertext.
         assertNull(SimStoreRepository.parseUnicomSession("https://evil.example.com/zeekr-online-store-h5/#/home?auth=$authHex"))
+    }
+
+    @Test
+    fun parseUnicomSessionSupportsPreRedirectPlaintextQuery() {
+        val url = "https://tms-latam.cu-sc.com:18100/oversea-online-store-h5/index" +
+            "?callbackUrl=https%3A%2F%2Fzeekr&iccid=89520001234567890&lang=en&shopNo=S01&token=plainTok99"
+        val session = SimStoreRepository.parseUnicomSession(url)
+        assertNotNull(session)
+        assertEquals("plainTok99", session?.token)
+        assertEquals("89520001234567890", session?.iccid)
+        assertEquals("S01", session?.shopNo)
+        assertEquals("https://tms-latam.cu-sc.com:18100/zeekr-online-store-h5/api/", session?.apiBaseUrl)
+        assertTrue(session?.isPreRedirect ?: false)
     }
 
     @Test
