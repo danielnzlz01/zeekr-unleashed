@@ -187,7 +187,7 @@ internal fun StudioSentryAutoArm(
 ) {
     StudioCard {
         StudioSwitchRow(stringResource(R.string.sec_auto_sentry_title), enabled,
-            subtitle = stringResource(R.string.sec_auto_sentry_sub), onCheckedChange = onEnabled)
+            subtitle = stringResource(R.string.sec_auto_sentry_sub_short), onCheckedChange = onEnabled)
         if (showZones) {
             StudioDivider()
             StudioZoneList(

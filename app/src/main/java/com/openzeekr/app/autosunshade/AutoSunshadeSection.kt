@@ -372,15 +372,13 @@ fun AutoSunshadeSection(
 
     if (Brand.isStudio) {
         StudioCard(modifier) {
-            StudioCardTitle(
-                stringResource(R.string.auto_sunshade_title),
-                stringResource(R.string.auto_sunshade_sub),
-            ) {
-                StudioPill(
-                    stringResource(if (cfg.enabled) R.string.vehicle_state_on else R.string.sec_off),
-                    if (cfg.enabled) Brand.good else Brand.muted,
-                )
-            }
+            StudioSwitchRow(
+                title = stringResource(R.string.auto_sunshade_title),
+                checked = cfg.enabled,
+                subtitle = if (cfg.enabled) nextActionStr else stringResource(R.string.auto_sunshade_sub_short),
+                icon = Icons.Outlined.WbSunny,
+                onCheckedChange = ::setEnabled,
+            )
 
             // Today's solar window preview (Sunrise -> Close, Sunset -> Open)
             Row(
@@ -400,13 +398,6 @@ fun AutoSunshadeSection(
                     modifier = Modifier.weight(1f),
                 )
             }
-
-            StudioSwitchRow(
-                title = stringResource(R.string.auto_sunshade_toggle),
-                checked = cfg.enabled,
-                subtitle = if (cfg.enabled) nextActionStr else null,
-                onCheckedChange = ::setEnabled,
-            )
 
             if (cfg.enabled) {
                 if (!exactAlarmAllowed) {

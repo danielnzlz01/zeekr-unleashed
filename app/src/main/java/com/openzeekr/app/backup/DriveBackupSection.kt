@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -170,11 +172,11 @@ fun DriveBackupSection(
             storageKey = com.openzeekr.app.ui.UiCollapseStore.KEY_SETTINGS_DRIVE_BACKUP,
             title = stringResource(R.string.backup_drawer_title),
             summary = backupDrawerSummary,
-            defaultExpanded = !state.hasTarget,
+            defaultExpanded = false,
             summaryColor = if (state.hasTarget) Brand.good else Brand.energy,
         ) {
             Text(
-                text = stringResource(R.string.backup_desc),
+                text = stringResource(R.string.backup_desc_short),
                 fontSize = 12.sp,
                 color = Brand.muted,
             )
@@ -219,6 +221,7 @@ fun DriveBackupSection(
                     text = stringResource(if (state.hasTarget) R.string.backup_change_file_btn else R.string.backup_choose_file_btn),
                     modifier = Modifier.fillMaxWidth(),
                     style = if (state.hasTarget) StudioButtonStyle.Tonal else StudioButtonStyle.Primary,
+                    trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     busy = busy && !state.hasTarget,
                     enabled = !busy,
                     onClick = { createLauncher.launch(BackupSerializer.DEFAULT_FILE_NAME) },
@@ -227,6 +230,7 @@ fun DriveBackupSection(
                     text = stringResource(R.string.backup_restore_btn),
                     modifier = Modifier.fillMaxWidth(),
                     style = StudioButtonStyle.Outline,
+                    trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     enabled = !busy,
                     onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
                 )

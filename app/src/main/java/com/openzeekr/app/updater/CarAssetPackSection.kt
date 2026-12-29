@@ -48,16 +48,16 @@ fun CarAssetPackSection(modifier: Modifier = Modifier) {
         val models = if (info.models.isNotEmpty()) info.models.joinToString(", ") else "—"
         stringResource(R.string.car_assets_drawer_summary_installed_fmt, models, mbStr)
     } else {
-        stringResource(R.string.car_assets_not_installed)
+        stringResource(R.string.car_assets_summary_not_installed)
     }
 
     com.openzeekr.app.ui.PersistentCollapsibleDrawer(
         storageKey = com.openzeekr.app.ui.UiCollapseStore.KEY_SETTINGS_CAR_ASSETS,
         title = stringResource(R.string.car_assets_title),
         summary = summaryText,
-        defaultExpanded = !info.isInstalled || isBusyOrError,
+        defaultExpanded = isBusyOrError,
         modifier = modifier.padding(top = 10.dp),
-        summaryColor = if (info.isInstalled) Brand.good else Brand.energy,
+        summaryColor = if (info.isInstalled) Brand.good else Brand.muted,
     ) {
         val statusText = if (info.isInstalled) {
             val models = if (info.models.isNotEmpty()) info.models.joinToString(", ") else "—"

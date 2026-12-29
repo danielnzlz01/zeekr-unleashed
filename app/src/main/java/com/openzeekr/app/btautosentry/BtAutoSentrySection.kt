@@ -203,7 +203,7 @@ fun BtAutoSentrySection(deps: Deps, modifier: Modifier = Modifier) {
             StudioSwitchRow(
                 title = stringResource(R.string.bt_sentry_title),
                 checked = btCfg.enabled,
-                subtitle = stringResource(R.string.bt_sentry_sub),
+                subtitle = stringResource(R.string.bt_sentry_sub_short),
                 icon = Icons.Filled.Bluetooth,
                 onCheckedChange = onToggle,
             )
@@ -224,7 +224,7 @@ fun BtAutoSentrySection(deps: Deps, modifier: Modifier = Modifier) {
                     storageKey = com.openzeekr.app.ui.UiCollapseStore.KEY_SEC_BT_SENTRY_CFG,
                     title = stringResource(R.string.bt_sentry_drawer_title),
                     summary = btDrawerSummary,
-                    defaultExpanded = !hasBtPerm,
+                    defaultExpanded = false,
                 ) {
                     StudioNavRow(
                         title = stringResource(R.string.bt_sentry_device_label),
@@ -269,7 +269,7 @@ fun BtAutoSentrySection(deps: Deps, modifier: Modifier = Modifier) {
                         text = if (appCfg.sentryExclusionZones.isEmpty()) {
                             stringResource(R.string.bt_sentry_no_zones_hint)
                         } else {
-                            stringResource(R.string.bt_sentry_zones_note)
+                            stringResource(R.string.bt_sentry_note_short)
                         },
                         icon = Icons.Outlined.Info,
                     )

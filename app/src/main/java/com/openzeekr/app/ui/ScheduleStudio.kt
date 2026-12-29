@@ -160,7 +160,7 @@ internal fun StudioSchedule(
         }
 
         extraContent()
-        StudioNote(stringResource(R.string.sched_awake_note), icon = Icons.Filled.Info)
+        StudioNote(stringResource(R.string.sched_awake_note_short), icon = Icons.Filled.Info)
     }
 }
 

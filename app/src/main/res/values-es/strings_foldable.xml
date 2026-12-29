@@ -86,4 +86,34 @@
     <string name="whud_radxa_btn_transfer_short">Transferir</string>
     <string name="whud_radxa_btn_logs_short">Traer logs</string>
     <string name="whud_radxa_btn_refresh_short">Actualizar</string>
+    <!-- ===== Textos concisos para Sistema, Seguridad, Inteligente y Ajustes (v4) ===== -->
+    <string name="system_cat_integrations_sub">Región · Respaldo · Jarvis</string>
+    <string name="system_cat_key_ble_connected">BLE conectado</string>
+    <string name="system_cat_key_ble_ready">Llave lista</string>
+    <string name="car_assets_summary_not_installed">No instalado</string>
+    <string name="settings_region_hint_short">Cada región usa sus propios servidores y llaves Zeekr.</string>
+    <string name="settings_import_export_sub">Importar o exportar zeekr_secrets.json</string>
+    <string name="sec_auto_sentry_sub_short">Se arma al cerrar con Llave Digital BLE. Omite zonas de exclusión.</string>
+    <string name="bt_sentry_sub_short">Se arma al desconectar BT del auto (nube + sin conexión). Omite zonas de exclusión.</string>
+    <string name="bt_sentry_note_short">Usa tus Áreas de confianza. Sincroniza en Inteligente → Automat. para armado subterráneo.</string>
+    <string name="sentry_ntfy_sub_short">Descarga fotos de alerta y capturas 4-cámaras bajo demanda.</string>
+    <string name="deter_card_sub_short">Disuasión sin conexión ante alertas y avisos por altavoz exterior.</string>
+    <string name="rtd_profile_sub_short">Aplica tu perfil predeterminado al arrancar (Valet fuerza Comfort).</string>
+    <string name="rtd_smart_hold_sub_short">Mantiene tu temperatura Smart Hold y recirculación al entrar.</string>
+    <string name="rtd_recirc_sub_short">Restaura recirculación interior al apagar el A/C.</string>
+    <string name="auto_sunshade_sub_short">Abre tras atardecer/nublado, cierra al amanecer (sin ciclos estacionado).</string>
+    <string name="overheat_sub_short">Ventila en Zonas seguras secas; A/C cerrado en otros sitios.</string>
+    <string name="range_predictor_sub_short">Modelo EV personal · velocidad, elevación y clima</string>
+    <string name="drain_sub_short">Mide descarga estacionado sin despertar el auto (Centinela ON vs OFF).</string>
+    <string name="charging_tracker_sub_short">Cargas grabadas en el auto · sincroniza por BT o ntfy.</string>
+    <string name="trip_log_sub_short">Viajes sin conexión · eficiencia, regeneración y rutas.</string>
+    <string name="sentry_ntfy_snap_btn_clean">Tomar captura</string>
+    <string name="deter_open_warn_btn_clean">Advertir por altavoz exterior</string>
+    <string name="car_bridge_sync_sub_short">Sincronizado por BT del auto o ntfy</string>
+    <string name="rtd_sub_short">Se ejecuta automáticamente en el auto al arrancar.</string>
+    <string name="backup_desc_short">Guarda ajustes, zonas y registros en un archivo JSON en Google Drive (copia diaria).</string>
+    <string name="car_logs_charges_empty_short">Sin sesiones aún. Conecta o toca Sincronizar.</string>
+    <string name="car_logs_trips_empty_short">Sin viajes aún. Se sincroniza por BT o ntfy.</string>
+    <string name="sentry_ntfy_snap_header_clean">Captura bajo demanda</string>
+    <string name="sched_awake_note_short">El auto debe estar despierto para guardar horarios (abre o conecta primero). Se confirma al responder el auto.</string>
 </resources>

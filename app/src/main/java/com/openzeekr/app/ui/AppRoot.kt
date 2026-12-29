@@ -537,14 +537,29 @@ fun AppRoot(deps: Deps) {
             systemCoverDetail = false
         }
 
+        val themeShort = when (cfg.theme) {
+            com.openzeekr.app.ui.theme.ThemeKeys.LIGHT -> stringResource(R.string.settings_theme_light)
+            com.openzeekr.app.ui.theme.ThemeKeys.DARK -> stringResource(R.string.settings_theme_dark)
+            com.openzeekr.app.ui.theme.ThemeKeys.CLASSIC -> stringResource(R.string.settings_theme_classic)
+            else -> stringResource(R.string.settings_theme_auto)
+        }
+        val appearanceSummary = buildString {
+            append(themeShort)
+            append(" · ")
+            append(cfg.distanceUnit)
+            append(" · ")
+            append(cfg.pressureUnit)
+            append(" · ")
+            append(if (cfg.tempUnit.equals("f", ignoreCase = true)) "°F" else "°C")
+        }
         val systemCategories = buildList {
             add(
                 SystemCategoryMeta(
                     category = SystemCategory.KEY,
-                    subtitle = if (provisioned) {
-                        if (bleReady) stringResource(R.string.nav_conn_ble) else stringResource(R.string.system_cat_key_sub)
-                    } else {
-                        stringResource(R.string.system_cat_key_sub)
+                    subtitle = when {
+                        bleReady -> stringResource(R.string.system_cat_key_ble_connected)
+                        provisioned -> stringResource(R.string.system_cat_key_ble_ready)
+                        else -> stringResource(R.string.system_cat_key_sub)
                     },
                 ),
             )
@@ -560,8 +575,8 @@ fun AppRoot(deps: Deps) {
                     else stringResource(R.string.settings_not_signed_in),
                 ),
             )
-            add(SystemCategoryMeta(SystemCategory.APPEARANCE, stringResource(R.string.settings_appearance_hint)))
-            add(SystemCategoryMeta(SystemCategory.INTEGRATIONS, stringResource(R.string.settings_studio_region_hint)))
+            add(SystemCategoryMeta(SystemCategory.APPEARANCE, appearanceSummary))
+            add(SystemCategoryMeta(SystemCategory.INTEGRATIONS, stringResource(R.string.system_cat_integrations_sub)))
             add(
                 SystemCategoryMeta(
                     category = SystemCategory.DIAGNOSTICS,

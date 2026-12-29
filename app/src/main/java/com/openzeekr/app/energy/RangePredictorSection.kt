@@ -346,37 +346,42 @@ fun RangePredictorSection(
             )
         }
 
-        // 3) Interactive What-If Chips (Drive Mode, AC, Traffic)
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            listOf(
-                "comfort" to stringResource(R.string.range_pred_mode_comfort),
-                "standard" to stringResource(R.string.range_pred_mode_standard),
-                "sport" to stringResource(R.string.range_pred_mode_sport),
-            ).forEach { (modeKey, label) ->
+        // 3) Interactive What-If Chips — grouped cleanly (Drive Mode row + Conditions row)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    "comfort" to stringResource(R.string.range_pred_mode_comfort),
+                    "standard" to stringResource(R.string.range_pred_mode_standard),
+                    "sport" to stringResource(R.string.range_pred_mode_sport),
+                ).forEach { (modeKey, label) ->
+                    FilterPillChip(
+                        label = label,
+                        selected = simMode == modeKey,
+                        activeColor = if (modeKey == "sport") Brand.energy else Brand.accent,
+                        onClick = { simMode = modeKey },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 FilterPillChip(
-                    label = label,
-                    selected = simMode == modeKey,
-                    activeColor = if (modeKey == "sport") Brand.energy else Brand.accent,
-                    onClick = { simMode = modeKey },
+                    label = stringResource(if (simHvacOn) R.string.range_pred_ac_on else R.string.range_pred_ac_off),
+                    selected = simHvacOn,
+                    activeColor = Brand.good,
+                    onClick = { simHvacOn = !simHvacOn },
+                )
+                FilterPillChip(
+                    label = stringResource(if (simHeavyTraffic) R.string.range_pred_traffic_heavy else R.string.range_pred_traffic_auto),
+                    selected = simHeavyTraffic,
+                    activeColor = Brand.energy,
+                    onClick = { simHeavyTraffic = !simHeavyTraffic },
                 )
             }
-            FilterPillChip(
-                label = stringResource(if (simHvacOn) R.string.range_pred_ac_on else R.string.range_pred_ac_off),
-                selected = simHvacOn,
-                activeColor = Brand.good,
-                onClick = { simHvacOn = !simHvacOn },
-            )
-            FilterPillChip(
-                label = stringResource(if (simHeavyTraffic) R.string.range_pred_traffic_heavy else R.string.range_pred_traffic_auto),
-                selected = simHeavyTraffic,
-                activeColor = Brand.energy,
-                onClick = { simHeavyTraffic = !simHeavyTraffic },
-            )
         }
 
         // 3b) Current location -> Frequent Spot X quick estimator
@@ -775,7 +780,7 @@ fun RangePredictorSection(
         StudioCard(modifier) {
             StudioCardTitle(
                 stringResource(R.string.range_pred_title),
-                stringResource(R.string.range_pred_sub),
+                stringResource(R.string.range_predictor_sub_short),
             ) {
                 StudioPill(pillLabel, pillColor)
             }
@@ -837,13 +842,13 @@ private fun RangeKpiTile(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
             .clip(shape)
-            .background(tint.copy(alpha = 0.10f))
-            .border(0.7.dp, tint.copy(alpha = 0.30f), shape)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .background(if (Brand.isStudio) Brand.surface2 else tint.copy(alpha = 0.10f))
+            .then(if (Brand.isStudio) Modifier else Modifier.border(0.7.dp, tint.copy(alpha = 0.30f), shape))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(

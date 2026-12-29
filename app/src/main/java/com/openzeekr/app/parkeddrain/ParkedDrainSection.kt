@@ -192,17 +192,12 @@ fun ParkedDrainSection(
 
     if (Brand.isStudio) {
         val overviewBody: @Composable () -> Unit = {
-            StudioCardTitle(
-                stringResource(R.string.drain_title),
-                stringResource(R.string.drain_sub),
-            ) {
-                StudioPill(pillText, pillColor)
-            }
-
             StudioSwitchRow(
-                title = stringResource(R.string.drain_toggle),
+                title = stringResource(R.string.drain_title),
                 checked = cfg.enabled,
-                subtitle = cfg.lastSummary.ifBlank { null },
+                subtitle = cfg.lastSummary.ifBlank { stringResource(R.string.drain_sub_short) },
+                icon = Icons.Outlined.BatteryAlert,
+                badge = if (cfg.enabled && active != null) pillText else null,
                 onCheckedChange = ::setEnabled,
             )
 

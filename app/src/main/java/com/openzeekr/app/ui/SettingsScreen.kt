@@ -314,7 +314,6 @@ internal fun SettingsScreen(
                 ThemePicker(liveCfg.theme, ::pickTheme)
                 com.openzeekr.app.applang.AppLanguageSection()
                 com.openzeekr.app.updater.CarAssetPackSection()
-                com.openzeekr.app.foldable.FoldableLayoutSettingsSection()
             },
             region = {
                 RegionSection(liveCfg, store) { deps.onEndpointChanged() }
@@ -324,10 +323,6 @@ internal fun SettingsScreen(
                 com.openzeekr.app.voice.VoiceAssistantSection(
                     onFeedback = { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() },
                 )
-                com.openzeekr.app.devbridge.DevBridgeSection(
-                    deps = deps,
-                    onFeedback = { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() },
-                )
             },
             secrets = if (baked) null else {
                 {
@@ -335,6 +330,12 @@ internal fun SettingsScreen(
                         status.takeIf { statusArea == SettingsStatusArea.Secrets && it.isNotBlank() }, ::saveSecrets)
                     importExport(store) { cfg = store.current() }
                 }
+            },
+            diagnosticsExtra = {
+                com.openzeekr.app.devbridge.DevBridgeSection(
+                    deps = deps,
+                    onFeedback = { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() },
+                )
             },
             logViewer = { LogViewer() },
             section = section,
@@ -396,7 +397,6 @@ internal fun SettingsScreen(
             ThemePicker(liveCfg.theme, ::pickTheme)
             com.openzeekr.app.applang.AppLanguageSection()
             com.openzeekr.app.updater.CarAssetPackSection()
-            com.openzeekr.app.foldable.FoldableLayoutSettingsSection()
         }
 
         // -------- units --------

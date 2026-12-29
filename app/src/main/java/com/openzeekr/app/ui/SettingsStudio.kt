@@ -125,6 +125,7 @@ internal fun StudioSettingsPage(
     region: @Composable () -> Unit,
     secrets: (@Composable () -> Unit)?,
     logViewer: @Composable () -> Unit,
+    diagnosticsExtra: (@Composable () -> Unit)? = null,
     showPageHeader: Boolean = false,
     section: SettingsSection = SettingsSection.ALL,
 ) {
@@ -172,7 +173,7 @@ internal fun StudioSettingsPage(
         // ---- appearance & units ----
         if (showAll || section == SettingsSection.APPEARANCE) {
             StudioCard {
-                StudioCardTitle(stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_hint))
+                StudioCardTitle(stringResource(R.string.settings_appearance))
                 appearance()
             }
 
@@ -193,7 +194,7 @@ internal fun StudioSettingsPage(
             secrets?.invoke()
         }
 
-        // ---- logs, diagnostics, about & developer ----
+        // ---- logs, diagnostics, dev bridge, about & developer ----
         if (showAll || section == SettingsSection.DIAGNOSTICS) {
             StudioCard {
                 val diagSummary = stringResource(
@@ -219,6 +220,8 @@ internal fun StudioSettingsPage(
                 }
                 statusFor(SettingsStatusArea.Diagnostics)?.let { StatusNote(it) }
             }
+
+            diagnosticsExtra?.invoke()
 
             StudioCard {
                 StudioCardTitle(stringResource(R.string.settings_about))
@@ -279,7 +282,7 @@ internal fun StudioRegionCard(
     onSelect: (Int) -> Unit,
 ) {
     StudioCard {
-        StudioCardTitle(stringResource(R.string.settings_region), stringResource(R.string.settings_studio_region_hint))
+        StudioCardTitle(stringResource(R.string.settings_region), stringResource(R.string.settings_region_hint_short))
         StudioSegmented(codes, selected, onSelect = onSelect)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Brand.text, modifier = Modifier.weight(1f))
@@ -289,11 +292,10 @@ internal fun StudioRegionCard(
             )
         }
         if (!verified) StudioNote(stringResource(R.string.settings_region_unverified_warn), color = Brand.energy)
-        if (descriptionAlwaysShown) Text(description, fontSize = 12.5.sp, color = Brand.muted)
         StudioDivider()
         ExpandRow(stringResource(R.string.settings_advanced_hosts), showAdvanced, onToggleAdvanced)
         if (showAdvanced) {
-            if (!descriptionAlwaysShown) Text(description, fontSize = 12.5.sp, color = Brand.muted)
+            Text(description, fontSize = 12.5.sp, color = Brand.muted)
             hostFields.forEach { SettingsTextField(it) }
             Text(stringResource(R.string.settings_region_reset_note), fontSize = 12.5.sp, color = Brand.muted)
         }
@@ -325,14 +327,20 @@ internal fun StudioImportExportCard(
     onExport: () -> Unit,
 ) {
     StudioCard {
-        StudioCardTitle(stringResource(R.string.settings_import_export))
-        StudioTextField(importText, onImportText, stringResource(R.string.settings_import_hint), Modifier.heightIn(min = 112.dp), singleLine = false)
-        StudioButton(stringResource(R.string.settings_import_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = onImport)
-        StudioDivider()
-        // The account password and the session tokens stay out of the export unless this is on.
-        StudioSwitchRow(stringResource(R.string.settings_export_include_credentials), includeCredentials, onCheckedChange = onIncludeCredentials)
-        StudioButton(stringResource(R.string.settings_export_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Outline, onClick = onExport)
-        if (message.isNotBlank()) StatusNote(message)
+        PersistentCollapsibleDrawer(
+            storageKey = "settings_import_export",
+            title = stringResource(R.string.settings_import_export),
+            summary = stringResource(R.string.settings_import_export_sub),
+            defaultExpanded = false,
+        ) {
+            StudioTextField(importText, onImportText, stringResource(R.string.settings_import_hint), Modifier.heightIn(min = 112.dp), singleLine = false)
+            StudioButton(stringResource(R.string.settings_import_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Tonal, onClick = onImport)
+            StudioDivider()
+            // The account password and the session tokens stay out of the export unless this is on.
+            StudioSwitchRow(stringResource(R.string.settings_export_include_credentials), includeCredentials, onCheckedChange = onIncludeCredentials)
+            StudioButton(stringResource(R.string.settings_export_btn), Modifier.fillMaxWidth(), StudioButtonStyle.Outline, onClick = onExport)
+            if (message.isNotBlank()) StatusNote(message)
+        }
     }
 }
 

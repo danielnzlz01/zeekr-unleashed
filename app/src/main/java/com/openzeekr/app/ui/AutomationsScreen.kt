@@ -82,9 +82,9 @@ fun AutomationsScreen(
         com.openzeekr.app.foldable.AdaptiveTwoColumns(
             left = listOf(
                 { SmartReadyToDriveSection(snackbar = snackbar) },
-                { AutoSunshadeSection(deps, snackbar) },
             ),
             right = listOf(
+                { AutoSunshadeSection(deps, snackbar) },
                 { CabinOverheatSection(deps, snackbar) },
             ),
             spacing = gridSpacing,
@@ -150,7 +150,7 @@ internal fun CarBridgeSyncCard(
         StudioCard(modifier) {
             StudioCardTitle(
                 stringResource(R.string.car_bridge_sync_title),
-                stringResource(R.string.car_bridge_sync_sub),
+                stringResource(R.string.car_bridge_sync_sub_short),
             ) {
                 if (ntfyCfg.isConfigured) {
                     StudioPill(pillText, pillColor)
@@ -804,12 +804,12 @@ internal fun SmartReadyToDriveSection(
         StudioCard(modifier) {
             StudioCardTitle(
                 stringResource(R.string.rtd_title),
-                stringResource(R.string.rtd_sub),
+                stringResource(R.string.rtd_sub_short),
             )
             StudioSwitchRow(
                 title = stringResource(R.string.rtd_drive_mode_title),
                 checked = applyDefaultProfileOnStart,
-                subtitle = stringResource(R.string.rtd_drive_mode_sub),
+                subtitle = stringResource(R.string.rtd_profile_sub_short),
                 onCheckedChange = ::setApplyProfileOnStart,
             )
             StudioDivider()
@@ -821,14 +821,14 @@ internal fun SmartReadyToDriveSection(
             StudioSwitchRow(
                 title = stringResource(R.string.rtd_climate_handoff_title),
                 checked = bridge.preserveSmartClimateHandoff,
-                subtitle = stringResource(R.string.rtd_climate_handoff_sub),
+                subtitle = stringResource(R.string.rtd_smart_hold_sub_short),
                 onCheckedChange = { on -> updateLocal { it.copy(preserveSmartClimateHandoff = on) } },
             )
             StudioDivider()
             StudioSwitchRow(
                 title = stringResource(R.string.rtd_keep_recirc_title),
                 checked = bridge.keepRecircOnAcOff,
-                subtitle = stringResource(R.string.rtd_keep_recirc_sub),
+                subtitle = stringResource(R.string.rtd_recirc_sub_short),
                 onCheckedChange = { on -> updateLocal { it.copy(keepRecircOnAcOff = on) } },
             )
             StudioDivider()

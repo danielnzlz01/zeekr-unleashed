@@ -162,25 +162,18 @@ fun CabinOverheatSection(
 
     if (Brand.isStudio) {
         StudioCard(modifier) {
-            StudioCardTitle(
-                stringResource(R.string.overheat_title),
-                stringResource(R.string.overheat_sub),
-            ) {
-                StudioPill(
-                    stringResource(if (cfg.enabled) R.string.vehicle_state_on else R.string.sec_off),
-                    if (cfg.enabled) Brand.good else Brand.muted,
-                )
-            }
-
             StudioSwitchRow(
-                title = stringResource(R.string.overheat_toggle),
+                title = stringResource(R.string.overheat_title),
                 checked = cfg.enabled,
-                subtitle = cfg.lastSummary.ifBlank { if (cfg.enabled) null else daylightLabel },
+                subtitle = if (cfg.enabled) cfg.lastSummary.ifBlank { daylightLabel } else stringResource(R.string.overheat_sub_short),
+                icon = Icons.Outlined.Shield,
                 onCheckedChange = ::setEnabled,
             )
 
             if (cfg.enabled) {
-                Text(daylightLabel, fontSize = 11.5.sp, color = Brand.muted)
+                if (cfg.lastSummary.isNotBlank()) {
+                    Text(daylightLabel, fontSize = 11.5.sp, color = Brand.muted)
+                }
                 StudioDivider()
                 StudioSwitchRow(
                     title = stringResource(R.string.overheat_safe_vent_title),

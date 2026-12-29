@@ -86,4 +86,34 @@
     <string name="whud_radxa_btn_transfer_short">Transfer</string>
     <string name="whud_radxa_btn_logs_short">Pull logs</string>
     <string name="whud_radxa_btn_refresh_short">Refresh</string>
+    <!-- ===== Concise System Hub & Decluttered Copy (v4) ===== -->
+    <string name="system_cat_integrations_sub">Region · Backup · Jarvis</string>
+    <string name="system_cat_key_ble_connected">BLE connected</string>
+    <string name="system_cat_key_ble_ready">Key ready</string>
+    <string name="car_assets_summary_not_installed">Not installed</string>
+    <string name="settings_region_hint_short">Each region uses its own Zeekr servers and keys.</string>
+    <string name="settings_import_export_sub">Backup or paste zeekr_secrets.json</string>
+    <string name="sec_auto_sentry_sub_short">Arms on Digital Key BLE lock. Skips exclusion zones.</string>
+    <string name="bt_sentry_sub_short">Arms after car BT disconnects (cloud + offline car sync). Skips exclusion zones.</string>
+    <string name="bt_sentry_note_short">Uses Trusted Areas above. Sync in Smart → Automations for offline underground arming.</string>
+    <string name="sentry_ntfy_sub_short">Auto-downloads alert photos &amp; on-demand 4-cam snapshots.</string>
+    <string name="deter_card_sub_short">Offline deterrence on Sentry events &amp; remote speaker warnings.</string>
+    <string name="rtd_profile_sub_short">Applies your default profile on start (Valet forces Comfort).</string>
+    <string name="rtd_smart_hold_sub_short">Keeps your Smart Hold target &amp; recirculation active on entry.</string>
+    <string name="rtd_recirc_sub_short">Restores inner recirculation when turning A/C off.</string>
+    <string name="auto_sunshade_sub_short">Opens after sunset/cloudy drives, closes at sunrise (skips parked cycles).</string>
+    <string name="overheat_sub_short">Vents in dry Trusted Areas; sealed A/C elsewhere.</string>
+    <string name="range_predictor_sub_short">Personal EV model · speed, elevation &amp; HVAC</string>
+    <string name="drain_sub_short">Passive parked drain monitor (zero extra wake-ups; compares Sentry ON vs OFF).</string>
+    <string name="charging_tracker_sub_short">Offline car charge logs · auto-syncs via BT or ntfy.</string>
+    <string name="trip_log_sub_short">Offline drive history · efficiency, regen &amp; routes.</string>
+    <string name="sentry_ntfy_snap_btn_clean">Take snapshot</string>
+    <string name="deter_open_warn_btn_clean">Warn via Exterior Speaker</string>
+    <string name="car_bridge_sync_sub_short">Synced via car BT or ntfy</string>
+    <string name="rtd_sub_short">Runs automatically in the car on start.</string>
+    <string name="backup_desc_short">Saves settings, zones &amp; logs to one JSON file in Google Drive (daily auto-sync).</string>
+    <string name="car_logs_charges_empty_short">No sessions yet. Plug in or tap Sync Logs.</string>
+    <string name="car_logs_trips_empty_short">No trips yet. Syncs automatically via BT or ntfy.</string>
+    <string name="sentry_ntfy_snap_header_clean">On-demand snapshot</string>
+    <string name="sched_awake_note_short">The car must be awake to save schedules (unlock or plug in first). Saves confirm once acknowledged.</string>
 </resources>
