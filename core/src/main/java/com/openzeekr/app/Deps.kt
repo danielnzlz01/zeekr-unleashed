@@ -82,6 +82,8 @@ class Deps(context: Context) {
     val inbox = InboxRepository(config, apiClient)
     /** OTA software-update check (under development; check-only). */
     val ota = OtaRepository(config, apiClient)
+    /** eSIM Traffic Mall / E-Service Store handoff (currently enabled for LA / MX). */
+    val simStore = com.openzeekr.app.remote.SimStoreRepository(config, apiClient)
     /** Car-share invitations: accept/decline a car shared with us (no stock app needed). */
     val share = com.openzeekr.app.remote.ShareRepository(config, apiClient)
     /** Pending car-share invitations addressed to us; observed by AppRoot to raise the accept dialog. */

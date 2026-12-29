@@ -115,6 +115,16 @@ interface TspApi {
     @GET("ms-mno-service/api/v1.0/app/vehicle/data/usage/info")
     suspend fun trafficReport(): BaseResponse<com.openzeekr.app.net.model.TrafficReport>
 
+    // ---- eSIM Traffic Mall / E-Service Store handoff (overseas-app gateway) ----
+    // GET {azureHost}/overseas-app/trafficMall/getJumpInfo?vin={VIN} -> data.jumpUrl
+    // Absolute @Url; OverseasAppAuthInterceptor signs it with the overseas HMAC AK/SK + azureToken.
+    @GET
+    suspend fun simStoreJumpInfo(
+        @Url url: String,
+        @Query("vin") vin: String,
+        @Tag vehicle: VehicleRequest,
+    ): BaseResponse<kotlinx.serialization.json.JsonElement>
+
     // ---- remote-control live state (VIN via X-VIN header) ----
     // `data` is a flat-ish object BUT some values are arrays/objects (e.g. storageBoxStatus is
     // a JSON array), so it must NOT bind to Map<String,String> — that throws on the array and the

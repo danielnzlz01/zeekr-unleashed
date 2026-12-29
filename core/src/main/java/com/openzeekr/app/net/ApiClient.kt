@@ -46,9 +46,11 @@ class ApiClient private constructor(private val store: ConfigStore) {
             // Gate the logging level per-request (interceptor runs just before `logging`,
             // which reads its level at the start of its own intercept()).
             .addInterceptor { chain ->
-                logging.level = if (com.openzeekr.app.util.Logx.isHttpEnabled)
+                val req = chain.request()
+                val suppress = req.url.encodedPath.endsWith("/trafficMall/getJumpInfo")
+                logging.level = if (com.openzeekr.app.util.Logx.isHttpEnabled && !suppress)
                     HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
-                chain.proceed(chain.request())
+                chain.proceed(req)
             }
             .addInterceptor(logging)
             .build()
@@ -110,7 +112,7 @@ object HttpLog {
         "signature", "sign", "appSecret", "secret",
         "openId", "deviceIdentifier", "deviceId",
         "cmacKey", "digitalKey", "privateKey", "priKey", "csr", "cert",
-        "phoneNumber", "mobile", "vin",
+        "phoneNumber", "mobile", "vin", "iccid", "jumpUrl",
         "sk", "ak",
     )
 

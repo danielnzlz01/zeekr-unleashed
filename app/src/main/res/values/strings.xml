@@ -1073,4 +1073,10 @@
     <string name="car_logs_period_cost" tools:ignore="MissingTranslation">Total cost</string>
     <string name="car_logs_period_km" tools:ignore="MissingTranslation">Distance</string>
     <string name="car_logs_unit_wh_km" tools:ignore="MissingTranslation">Wh/km</string>
+    <string name="vehicle_data_refresh" tools:ignore="MissingTranslation">Refresh data usage</string>
+    <string name="vehicle_data_refreshed" tools:ignore="MissingTranslation">Data usage refreshed</string>
+    <string name="vehicle_data_recharge" tools:ignore="MissingTranslation">Recharge</string>
+    <string name="vehicle_data_opening" tools:ignore="MissingTranslation">Opening…</string>
+    <string name="vehicle_data_recharge_hint" tools:ignore="MissingTranslation">Tap Refresh to check usage or Recharge to manage plans.</string>
+    <string name="vehicle_data_no_browser" tools:ignore="MissingTranslation">No browser found to open the recharge portal.</string>
 </resources>

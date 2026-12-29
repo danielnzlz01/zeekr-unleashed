@@ -138,7 +138,9 @@ fun VehicleScreen(
     val liveStatus by bridgeStore.liveStatus.collectAsState()
     val ntfyCfg by remember(ctx) { com.openzeekr.app.sentryntfy.SentryNtfyStore.get(ctx).state }.collectAsState()
     var info by remember(cfg.vin) { mutableStateOf(deps.control.cachedVehicleInfo(cfg.vin)) }
-    var traffic by remember { mutableStateOf<com.openzeekr.app.net.model.TrafficReport?>(null) }
+    var traffic by remember(cfg.vin) { mutableStateOf<com.openzeekr.app.net.model.TrafficReport?>(null) }
+    var trafficRefreshing by remember(cfg.vin) { mutableStateOf(false) }
+    var dataRechargeBusy by remember(cfg.vin) { mutableStateOf(false) }
 
     // Keyed on the ACTIVE vin so switching cars re-fetches identity (hero card model/colour),
     // status, capabilities and traffic for the newly-selected car — not just once at first load.
@@ -520,6 +522,10 @@ fun VehicleScreen(
                     serviceDistance = maint?.distanceToService?.let { Units.distance(it.toDouble(), cfg.distanceUnit) },
                     serviceTime = maint?.daysToService?.let { d -> if (d >= 60) ctx.getString(R.string.vehicle_service_months, d / 30) else ctx.getString(R.string.vehicle_service_days, d) },
                     dataUsedGb = traffic?.usage?.toFloatOrNull(), dataTotalGb = traffic?.total?.toFloatOrNull(), dataLeftGb = traffic?.remain?.toFloatOrNull(),
+                    dataRefreshing = trafficRefreshing,
+                    dataRechargeBusy = dataRechargeBusy,
+                    canRechargeData = com.openzeekr.app.remote.SimStoreRepository.isRechargeSupported(cfg) &&
+                        cfg.overseasReady && cfg.azureToken.isNotBlank(),
                     securingAll = securingAll,
                     hasCarActions = ntfyCfg.isConfigured,
                     smartHoldActive = smartHoldActive,
@@ -553,6 +559,51 @@ fun VehicleScreen(
                     },
                     onSecureAll = null,
                     onCarActions = { showQuickActions = true },
+                    onRefreshData = {
+                        if (!trafficRefreshing) {
+                            scope.launch {
+                                trafficRefreshing = true
+                                try {
+                                    when (val t = deps.control.trafficReport()) {
+                                        is CallResult.Ok -> {
+                                            traffic = t.value
+                                            snackbar(ctx.getString(R.string.vehicle_data_refreshed))
+                                        }
+                                        is CallResult.Err -> snackbar(t.message)
+                                    }
+                                } finally {
+                                    trafficRefreshing = false
+                                }
+                            }
+                        }
+                    },
+                    onRechargeData = if (
+                        com.openzeekr.app.remote.SimStoreRepository.isRechargeSupported(cfg) &&
+                        cfg.overseasReady && cfg.azureToken.isNotBlank()
+                    ) {
+                        {
+                            if (!dataRechargeBusy) {
+                                scope.launch {
+                                    dataRechargeBusy = true
+                                    try {
+                                        when (val r = deps.simStore.fetchJumpUrl(cfg.vin)) {
+                                            is CallResult.Ok -> {
+                                                val intent = android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(r.value.jumpUrl),
+                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                runCatching { ctx.startActivity(intent) }
+                                                    .onFailure { snackbar(ctx.getString(R.string.vehicle_data_no_browser)) }
+                                            }
+                                            is CallResult.Err -> snackbar(r.message)
+                                        }
+                                    } finally {
+                                        dataRechargeBusy = false
+                                    }
+                                }
+                            }
+                        }
+                    } else null,
                 ),
             )
         } else {

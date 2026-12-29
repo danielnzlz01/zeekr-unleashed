@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Luggage
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
@@ -158,6 +160,9 @@ internal class StudioHomeState(
     val dataUsedGb: Float?,
     val dataTotalGb: Float?,
     val dataLeftGb: Float?,
+    val dataRefreshing: Boolean = false,
+    val dataRechargeBusy: Boolean = false,
+    val canRechargeData: Boolean = false,
     val securingAll: Boolean = false,
     val hasCarActions: Boolean = false,
     val smartHoldActive: Boolean = false,
@@ -181,6 +186,8 @@ internal class StudioHomeActions(
     val onChargeLimit: (Int) -> Unit,
     val onSecureAll: (() -> Unit)? = null,
     val onCarActions: (() -> Unit)? = null,
+    val onRefreshData: (() -> Unit)? = null,
+    val onRechargeData: (() -> Unit)? = null,
 )
 
 @Composable
@@ -431,7 +438,7 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
             }
         }
 
-        StudioHealthCard(s)
+        StudioHealthCard(s, a)
     }
 }
 
@@ -921,9 +928,10 @@ private fun SmallTile(
 // ------------------------------------------------------------------------------------------- health card
 
 @Composable
-private fun StudioHealthCard(s: StudioHomeState) {
+private fun StudioHealthCard(s: StudioHomeState, a: StudioHomeActions) {
     val dash = stringResource(R.string.vehicle_dash)
     val hasData = s.dataUsedGb != null || s.dataTotalGb != null || s.dataLeftGb != null
+    val showConnectivity = hasData || (s.canRechargeData && a.onRechargeData != null)
     Column(Modifier.fillMaxWidth().cardSurface().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.vehicle_tyre_pressure, Units.pressureSuffix(s.pressureUnit)), fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold, color = Brand.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -939,28 +947,121 @@ private fun StudioHealthCard(s: StudioHomeState) {
             Fact(stringResource(R.string.vehicle_stat_service_in), s.serviceDistance ?: s.serviceTime ?: dash, Brand.text, Modifier.weight(1f),
                 sub = s.serviceTime.takeIf { s.serviceDistance != null })
         }
-        if (hasData) {
+        if (showConnectivity) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Brand.line))
             fun gb(v: Float?) = v?.let { "%.1f".format(it) } ?: dash
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.vehicle_section_connectivity), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = Brand.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.vehicle_data_usage, gb(s.dataUsedGb), gb(s.dataLeftGb), gb(s.dataTotalGb)),
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (s.dataLeftGb != null && s.dataLeftGb < 1f) Brand.energy else Brand.text,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val used = s.dataUsedGb
-                val total = s.dataTotalGb
-                if (used != null && total != null && total > 0f) {
-                    val bar = Brand.accent
-                    val track = Brand.surface2
-                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                        val r = CornerRadius(size.height / 2f)
-                        drawRoundRect(track, cornerRadius = r)
-                        val w = size.width * (used / total).coerceIn(0f, 1f)
-                        drawRoundRect(bar, topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = r)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.vehicle_section_connectivity),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Brand.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (a.onRefreshData != null) {
+                        val refreshLabel = stringResource(R.string.vehicle_data_refresh)
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Brand.surface2)
+                                .clickable(enabled = !s.dataRefreshing, role = Role.Button) { a.onRefreshData.invoke() }
+                                .semantics { contentDescription = refreshLabel },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (s.dataRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    color = Brand.accent,
+                                    strokeWidth = 1.8.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    tint = Brand.muted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
+                    if (s.canRechargeData && a.onRechargeData != null) {
+                        val pillShape = RoundedCornerShape(999.dp)
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 32.dp)
+                                .clip(pillShape)
+                                .background(Brand.accent.copy(alpha = 0.14f))
+                                .border(1.dp, Brand.accent.copy(alpha = 0.30f), pillShape)
+                                .clickable(enabled = !s.dataRechargeBusy, role = Role.Button) { a.onRechargeData.invoke() }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            if (s.dataRechargeBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    color = Brand.accent,
+                                    strokeWidth = 1.8.dp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.vehicle_data_opening),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Brand.accent,
+                                    maxLines = 1,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.vehicle_data_recharge),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Brand.accent,
+                                    maxLines = 1,
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    tint = Brand.accent,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (hasData) {
+                    Text(stringResource(R.string.vehicle_data_usage, gb(s.dataUsedGb), gb(s.dataLeftGb), gb(s.dataTotalGb)),
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (s.dataLeftGb != null && s.dataLeftGb < 1f) Brand.energy else Brand.text,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val used = s.dataUsedGb
+                    val total = s.dataTotalGb
+                    if (used != null && total != null && total > 0f) {
+                        val bar = Brand.accent
+                        val track = Brand.surface2
+                        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                            val r = CornerRadius(size.height / 2f)
+                            drawRoundRect(track, cornerRadius = r)
+                            val w = size.width * (used / total).coerceIn(0f, 1f)
+                            drawRoundRect(bar, topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = r)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.vehicle_data_recharge_hint),
+                        fontSize = 13.sp,
+                        color = Brand.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
