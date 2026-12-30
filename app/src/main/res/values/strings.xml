@@ -1073,4 +1073,21 @@
     <string name="car_logs_period_cost" tools:ignore="MissingTranslation">Total cost</string>
     <string name="car_logs_period_km" tools:ignore="MissingTranslation">Distance</string>
     <string name="car_logs_unit_wh_km" tools:ignore="MissingTranslation">Wh/km</string>
+    <string name="vehicle_data_refresh" tools:ignore="MissingTranslation">Refresh data usage</string>
+    <string name="vehicle_data_refreshed" tools:ignore="MissingTranslation">Data usage refreshed</string>
+    <string name="vehicle_data_recharge" tools:ignore="MissingTranslation">Recharge</string>
+    <string name="vehicle_data_opening" tools:ignore="MissingTranslation">Opening…</string>
+    <string name="vehicle_data_recharge_hint" tools:ignore="MissingTranslation">Tap Refresh to check usage or Recharge to manage plans.</string>
+    <string name="vehicle_data_no_browser" tools:ignore="MissingTranslation">No browser found to open the recharge portal.</string>
+    <string name="vehicle_data_left_fmt" tools:ignore="MissingTranslation">%1$s left</string>
+    <string name="vehicle_data_used_of_fmt" tools:ignore="MissingTranslation">%1$s / %2$s used</string>
+    <string name="vehicle_data_unlimited" tools:ignore="MissingTranslation">Unlimited</string>
+    <string name="vehicle_data_expires_fmt" tools:ignore="MissingTranslation">Exp. %1$s</string>
+    <string name="vehicle_data_long_term" tools:ignore="MissingTranslation">Long-term</string>
+    <string name="vehicle_data_cycles_fmt" tools:ignore="MissingTranslation">%1$d cycles left</string>
+    <string name="vehicle_data_plans_active_fmt" tools:ignore="MissingTranslation">%1$d active plans</string>
+    <string name="vehicle_data_plans_active_pending_fmt" tools:ignore="MissingTranslation">%1$d active · %2$d pending</string>
+    <string name="vehicle_data_plans_pending_only_fmt" tools:ignore="MissingTranslation">%1$d pending plan(s)</string>
+    <string name="vehicle_data_pending_badge" tools:ignore="MissingTranslation">Pending</string>
+    <string name="vehicle_data_activates_fmt" tools:ignore="MissingTranslation">Starts %1$s</string>
 </resources>

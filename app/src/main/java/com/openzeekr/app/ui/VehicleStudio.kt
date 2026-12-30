@@ -27,15 +27,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Luggage
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
@@ -158,6 +162,10 @@ internal class StudioHomeState(
     val dataUsedGb: Float?,
     val dataTotalGb: Float?,
     val dataLeftGb: Float?,
+    val simBalance: com.openzeekr.app.remote.SimStoreBalance? = null,
+    val dataRefreshing: Boolean = false,
+    val dataRechargeBusy: Boolean = false,
+    val canRechargeData: Boolean = false,
     val securingAll: Boolean = false,
     val hasCarActions: Boolean = false,
     val smartHoldActive: Boolean = false,
@@ -181,6 +189,8 @@ internal class StudioHomeActions(
     val onChargeLimit: (Int) -> Unit,
     val onSecureAll: (() -> Unit)? = null,
     val onCarActions: (() -> Unit)? = null,
+    val onRefreshData: (() -> Unit)? = null,
+    val onRechargeData: (() -> Unit)? = null,
 )
 
 @Composable
@@ -431,7 +441,7 @@ internal fun StudioHome(s: StudioHomeState, a: StudioHomeActions) {
             }
         }
 
-        StudioHealthCard(s)
+        StudioHealthCard(s, a)
     }
 }
 
@@ -921,9 +931,16 @@ private fun SmallTile(
 // ------------------------------------------------------------------------------------------- health card
 
 @Composable
-private fun StudioHealthCard(s: StudioHomeState) {
+private fun StudioHealthCard(s: StudioHomeState, a: StudioHomeActions) {
     val dash = stringResource(R.string.vehicle_dash)
-    val hasData = s.dataUsedGb != null || s.dataTotalGb != null || s.dataLeftGb != null
+    val sim = s.simBalance
+    val remainMb = sim?.remainMb ?: s.dataLeftGb?.toDouble()?.times(1024.0)
+    val usedMb = sim?.usedMb ?: s.dataUsedGb?.toDouble()?.times(1024.0)
+    val totalMb = sim?.totalMb ?: s.dataTotalGb?.toDouble()?.times(1024.0)
+    val unlimited = sim?.unlimited == true
+    val hasData = unlimited || remainMb != null || usedMb != null || totalMb != null
+    val showConnectivity = hasData || (s.canRechargeData && a.onRechargeData != null)
+
     Column(Modifier.fillMaxWidth().cardSurface().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.vehicle_tyre_pressure, Units.pressureSuffix(s.pressureUnit)), fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold, color = Brand.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -939,29 +956,349 @@ private fun StudioHealthCard(s: StudioHomeState) {
             Fact(stringResource(R.string.vehicle_stat_service_in), s.serviceDistance ?: s.serviceTime ?: dash, Brand.text, Modifier.weight(1f),
                 sub = s.serviceTime.takeIf { s.serviceDistance != null })
         }
-        if (hasData) {
+        if (showConnectivity) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Brand.line))
-            fun gb(v: Float?) = v?.let { "%.1f".format(it) } ?: dash
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.vehicle_section_connectivity), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = Brand.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.vehicle_data_usage, gb(s.dataUsedGb), gb(s.dataLeftGb), gb(s.dataTotalGb)),
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (s.dataLeftGb != null && s.dataLeftGb < 1f) Brand.energy else Brand.text,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val used = s.dataUsedGb
-                val total = s.dataTotalGb
-                if (used != null && total != null && total > 0f) {
-                    val bar = Brand.accent
-                    val track = Brand.surface2
-                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                        val r = CornerRadius(size.height / 2f)
-                        drawRoundRect(track, cornerRadius = r)
-                        val w = size.width * (used / total).coerceIn(0f, 1f)
-                        drawRoundRect(bar, topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = r)
+            ConnectivityDataBlock(
+                remainMb = remainMb,
+                usedMb = usedMb,
+                totalMb = totalMb,
+                unlimited = unlimited,
+                sim = sim,
+                refreshing = s.dataRefreshing,
+                rechargeBusy = s.dataRechargeBusy,
+                canRecharge = s.canRechargeData && a.onRechargeData != null,
+                onRefresh = a.onRefreshData,
+                onRecharge = a.onRechargeData,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectivityDataBlock(
+    remainMb: Double?,
+    usedMb: Double?,
+    totalMb: Double?,
+    unlimited: Boolean,
+    sim: com.openzeekr.app.remote.SimStoreBalance?,
+    refreshing: Boolean,
+    rechargeBusy: Boolean,
+    canRecharge: Boolean,
+    onRefresh: (() -> Unit)?,
+    onRecharge: (() -> Unit)?,
+) {
+    val hasData = unlimited || remainMb != null || usedMb != null || totalMb != null
+    val isLow = !unlimited && (
+        (remainMb != null && remainMb < 1024.0) ||
+            (remainMb != null && totalMb != null && totalMb > 0.0 && remainMb / totalMb < 0.15)
+        )
+    val accentForState = when {
+        unlimited -> Brand.good
+        isLow -> Brand.energy
+        else -> Brand.accent
+    }
+    var plansExpanded by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.vehicle_section_connectivity),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Brand.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onRefresh != null) {
+                val refreshLabel = stringResource(R.string.vehicle_data_refresh)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Brand.surface2)
+                        .clickable(enabled = !refreshing, role = Role.Button) { onRefresh() }
+                        .semantics { contentDescription = refreshLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = Brand.accent,
+                            strokeWidth = 1.8.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = Brand.muted,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
+            }
+            if (canRecharge && onRecharge != null) {
+                val pillShape = RoundedCornerShape(999.dp)
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .clip(pillShape)
+                        .background(Brand.accent.copy(alpha = 0.14f))
+                        .border(1.dp, Brand.accent.copy(alpha = 0.30f), pillShape)
+                        .clickable(enabled = !rechargeBusy, role = Role.Button) { onRecharge() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (rechargeBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            color = Brand.accent,
+                            strokeWidth = 1.8.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.vehicle_data_opening),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.accent,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.vehicle_data_recharge),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.accent,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = Brand.accent,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (hasData) {
+            val fmt = com.openzeekr.app.remote.SimStoreRepository::formatDataAmountMb
+            val heroLabel = when {
+                unlimited -> stringResource(R.string.vehicle_data_unlimited)
+                remainMb != null -> stringResource(R.string.vehicle_data_left_fmt, fmt(remainMb))
+                totalMb != null -> fmt(totalMb)
+                else -> stringResource(R.string.vehicle_dash)
+            }
+            val heroColor = when {
+                unlimited -> Brand.good
+                isLow -> Brand.energy
+                else -> Brand.text
+            }
+            val usedText = when {
+                unlimited -> null
+                usedMb != null && totalMb != null ->
+                    stringResource(R.string.vehicle_data_used_of_fmt, fmt(usedMb), fmt(totalMb))
+                usedMb != null -> fmt(usedMb)
+                else -> null
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = heroLabel,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = heroColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (usedText != null) {
+                    Text(
+                        text = usedText,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Brand.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // Progress bar: color-matched to low-data warning (amber when < 1 GB or < 15% left).
+            val fraction = when {
+                unlimited -> 1f
+                totalMb != null && totalMb > 0.0 -> {
+                    val effectiveUsed = usedMb ?: remainMb?.let { (totalMb - it).coerceAtLeast(0.0) }
+                    if (effectiveUsed != null) {
+                        val raw = (effectiveUsed / totalMb).toFloat().coerceIn(0f, 1f)
+                        if (effectiveUsed > 0.0 && raw < 0.02f) 0.02f else raw
+                    } else null
+                }
+                else -> null
+            }
+            if (fraction != null) {
+                val track = Brand.surface2
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                    val r = CornerRadius(size.height / 2f)
+                    drawRoundRect(track, cornerRadius = r)
+                    val w = size.width * fraction
+                    drawRoundRect(
+                        color = accentForState,
+                        topLeft = Offset(if (rtl) size.width - w else 0f, 0f),
+                        size = Size(w, size.height),
+                        cornerRadius = r,
+                    )
+                }
+            }
+
+            // Plan metadata & expandable active/pending breakdown (China Unicom LATAM).
+            val activePlans = sim?.activePlans.orEmpty()
+            val pendingPlans = sim?.pendingPlans.orEmpty()
+            val dot = stringResource(R.string.vehicle_join_dot)
+            if (activePlans.size == 1 && pendingPlans.isEmpty()) {
+                val only = activePlans.first()
+                val onlyExpires = only.expiresOn
+                val parts = buildList {
+                    add(only.name)
+                    only.remainingCycles?.let { add(stringResource(R.string.vehicle_data_cycles_fmt, it)) }
+                    when {
+                        only.longTerm -> add(stringResource(R.string.vehicle_data_long_term))
+                        onlyExpires != null -> add(stringResource(R.string.vehicle_data_expires_fmt, onlyExpires))
+                    }
+                }
+                Text(
+                    text = parts.joinToString(dot),
+                    fontSize = 12.sp,
+                    color = Brand.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (activePlans.size > 1 || pendingPlans.isNotEmpty()) {
+                val summary = when {
+                    activePlans.isNotEmpty() && pendingPlans.isNotEmpty() ->
+                        stringResource(R.string.vehicle_data_plans_active_pending_fmt, activePlans.size, pendingPlans.size)
+                    activePlans.isNotEmpty() ->
+                        stringResource(R.string.vehicle_data_plans_active_fmt, activePlans.size)
+                    else ->
+                        stringResource(R.string.vehicle_data_plans_pending_only_fmt, pendingPlans.size)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { plansExpanded = !plansExpanded }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = summary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Brand.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = if (plansExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Brand.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (plansExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (activePlans + pendingPlans).forEach { plan ->
+                            ConnectivityPlanRow(plan)
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.vehicle_data_recharge_hint),
+                fontSize = 13.sp,
+                color = Brand.muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectivityPlanRow(plan: com.openzeekr.app.remote.SimDataPlan) {
+    val fmt = com.openzeekr.app.remote.SimStoreRepository::formatDataAmountMb
+    val dot = stringResource(R.string.vehicle_join_dot)
+    val planRemainMb = plan.remainMb
+    val planTotalMb = plan.totalMb
+    val planExpiresOn = plan.expiresOn
+    val meta = buildList {
+        if (plan.pending) {
+            plan.activatesOn?.let { add(stringResource(R.string.vehicle_data_activates_fmt, it)) }
+        } else if (plan.unlimited) {
+            add(stringResource(R.string.vehicle_data_unlimited))
+        } else if (planRemainMb != null && planTotalMb != null) {
+            add("${fmt(planRemainMb)} / ${fmt(planTotalMb)}")
+        } else if (planRemainMb != null) {
+            add(stringResource(R.string.vehicle_data_left_fmt, fmt(planRemainMb)))
+        }
+        plan.remainingCycles?.let { add(stringResource(R.string.vehicle_data_cycles_fmt, it)) }
+        when {
+            plan.longTerm -> add(stringResource(R.string.vehicle_data_long_term))
+            planExpiresOn != null -> add(stringResource(R.string.vehicle_data_expires_fmt, planExpiresOn))
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Brand.surface2)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = plan.name,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = Brand.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta.joinToString(dot),
+                    fontSize = 11.5.sp,
+                    color = Brand.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (plan.pending) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Brand.energy.copy(alpha = 0.16f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.vehicle_data_pending_badge),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Brand.energy,
+                )
             }
         }
     }
