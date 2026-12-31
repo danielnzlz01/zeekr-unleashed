@@ -47,11 +47,23 @@ class PushRegistrar(
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    @Volatile private var loggedFirebaseUnavailable = false
+
     /** Fire-and-forget: fetch the current FCM token and register it, if we're able to. */
     fun registerIfLoggedIn() {
         scope.launch {
             runCatching { register() }
-                .onFailure { Logx.w(TAG, "register skipped/failed: ${it.message}") }
+                .onFailure { err ->
+                    val msg = err.message.orEmpty()
+                    if (err is IllegalStateException && msg.contains("FirebaseApp", ignoreCase = true)) {
+                        if (!loggedFirebaseUnavailable) {
+                            loggedFirebaseUnavailable = true
+                            Logx.d(TAG, "FCM disabled (no FirebaseApp configured in this build)")
+                        }
+                    } else {
+                        Logx.w(TAG, "register skipped/failed: $msg")
+                    }
+                }
         }
     }
 

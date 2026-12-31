@@ -100,14 +100,26 @@ object HeadlessJarvisRunner {
         }
         val deps = (appCtx as? App)?.deps ?: return
 
-        val fetched = CarBtBridgeClient.fetchVoiceAudioClip(appCtx, topic, clipId)
+        var fetched = CarBtBridgeClient.fetchVoiceAudioClip(appCtx, topic, clipId)
         if (fetched == null || fetched.wavBytes.size < 45) {
-            Logx.w(TAG, "HeadlessJarvisRunner: failed fetching clip #$clipId over BT")
-            CarBtBridgeClient.sendVoiceState(appCtx, topic, "idle")
+            Logx.w(TAG, "HeadlessJarvisRunner: clip #$clipId fetch attempt 1 failed -> retrying over BT")
+            delay(400L)
+            fetched = CarBtBridgeClient.fetchVoiceAudioClip(appCtx, topic, clipId)
+        }
+        if (fetched == null || fetched.wavBytes.size < 45) {
+            Logx.w(TAG, "HeadlessJarvisRunner: failed fetching clip #$clipId over BT after retry")
+            val es = defaultPreferSpanish()
+            CarBtBridgeClient.sendVoiceState(
+                appCtx,
+                topic,
+                "error",
+                if (es) "Error BT al leer audio" else "BT audio fetch failed",
+            )
             return
         }
         val audioMs = ((fetched.wavBytes.size - 44).coerceAtLeast(0) * 1000L) / (16_000L * 2L)
-        Logx.d(TAG, "HeadlessJarvisRunner: fetched clip #$clipId (${fetched.wavBytes.size / 1024} KB, ${audioMs}ms, confirm=${fetched.isConfirm})")
+        val (noiseFloorRms, peakRms) = computeWavRmsStats(fetched.wavBytes)
+        Logx.d(TAG, "HeadlessJarvisRunner: fetched clip #$clipId (${fetched.wavBytes.size / 1024} KB, ${audioMs}ms, peakRms=$peakRms, confirm=${fetched.isConfirm})")
 
         val nowMs = System.currentTimeMillis()
         if (fetched.isConfirm && pendingConfirmCalls.isNotEmpty() && (nowMs - pendingConfirmAtMs) <= CONFIRM_TTL_MS) {
@@ -153,6 +165,8 @@ object HeadlessJarvisRunner {
                 finalReply = spokenErr,
                 spokenSpanish = es,
                 error = errMsg,
+                noiseFloorRms = noiseFloorRms,
+                peakRms = peakRms,
             )
             deliverReply(appCtx, topic, spokenErr, es, cfg.speakReplies)
             return
@@ -177,6 +191,8 @@ object HeadlessJarvisRunner {
                 finalReply = reply,
                 spokenSpanish = preferSpanish,
                 error = "",
+                noiseFloorRms = noiseFloorRms,
+                peakRms = peakRms,
             )
             deliverReply(appCtx, topic, reply, preferSpanish, cfg.speakReplies)
             return
@@ -260,10 +276,11 @@ object HeadlessJarvisRunner {
         preferSpanishHint: Boolean,
         inputType: String,
     ) {
+        val (noiseFloorRms, peakRms) = audioWavBytes?.let { computeWavRmsStats(it) } ?: (0 to 0)
         when (val plan = VoiceToolExecutor.evaluateAndExecute(appCtx, deps, calls, confirmed = confirmed)) {
             is VoiceToolExecutor.ExecutionPlan.Blocked -> {
                 val msg = if (preferSpanishHint) plan.reasonEs else plan.reasonEn
-                recordTrace(appCtx, deps, cfg, inputType, audioMs, audioWavBytes?.size ?: 0, turn1Text, calls, emptyList(), msg, preferSpanishHint, "blocked_by_safety_policy")
+                recordTrace(appCtx, deps, cfg, inputType, audioMs, audioWavBytes?.size ?: 0, turn1Text, calls, emptyList(), msg, preferSpanishHint, "blocked_by_safety_policy", noiseFloorRms, peakRms)
                 deliverReply(appCtx, topic, msg, preferSpanishHint, cfg.speakReplies)
             }
             is VoiceToolExecutor.ExecutionPlan.NeedsConfirmation -> {
@@ -272,7 +289,7 @@ object HeadlessJarvisRunner {
                 pendingConfirmAudio = audioWavBytes
                 pendingConfirmSpanish = preferSpanishHint
                 pendingConfirmAtMs = System.currentTimeMillis()
-                recordTrace(appCtx, deps, cfg, inputType, audioMs, audioWavBytes?.size ?: 0, turn1Text, calls, emptyList(), prompt, preferSpanishHint, "awaiting_confirm")
+                recordTrace(appCtx, deps, cfg, inputType, audioMs, audioWavBytes?.size ?: 0, turn1Text, calls, emptyList(), prompt, preferSpanishHint, "awaiting_confirm", noiseFloorRms, peakRms)
 
                 // Speak confirmation prompt FIRST so the car mic doesn't capture Jarvis's own voice.
                 CarBtBridgeClient.sendVoiceState(appCtx, topic, "speaking", prompt.take(120))
@@ -303,7 +320,7 @@ object HeadlessJarvisRunner {
                 }
                 val preferSpanish = looksSpanish(spoken)
                 recordHistory("(car voice)", spoken)
-                recordTrace(appCtx, deps, cfg, inputType, audioMs, audioWavBytes?.size ?: 0, turn1Text, calls, plan.outcomes, spoken, preferSpanish, turn2Err)
+                recordTrace(appCtx, deps, cfg, inputType, audioMs, audioWavBytes?.size ?: 0, turn1Text, calls, plan.outcomes, spoken, preferSpanish, turn2Err, noiseFloorRms, peakRms)
                 deliverReply(appCtx, topic, spoken, preferSpanish, cfg.speakReplies)
             }
         }
@@ -448,6 +465,40 @@ object HeadlessJarvisRunner {
             ).any { l.contains(it) }
     }
 
+    internal fun computeWavRmsStats(wavBytes: ByteArray): Pair<Int, Int> {
+        if (wavBytes.size < 46) return 0 to 0
+        val sampleCount = (wavBytes.size - 44) / 2
+        if (sampleCount <= 0) return 0 to 0
+        val windowSamples = 320 // 20ms at 16kHz
+        var minRms = Int.MAX_VALUE
+        var maxRms = 0
+        var offset = 44
+        var windows = 0
+        while (offset + 2 <= wavBytes.size) {
+            val end = (offset + windowSamples * 2).coerceAtMost(wavBytes.size - (wavBytes.size - offset) % 2)
+            var sumSq = 0.0
+            var count = 0
+            var i = offset
+            while (i + 1 < end) {
+                val lo = wavBytes[i].toInt() and 0xFF
+                val hi = wavBytes[i + 1].toInt()
+                val s = (hi shl 8) or lo
+                sumSq += s.toDouble() * s.toDouble()
+                count++
+                i += 2
+            }
+            if (count > 0) {
+                val rms = kotlin.math.sqrt(sumSq / count).toInt()
+                if (rms < minRms) minRms = rms
+                if (rms > maxRms) maxRms = rms
+                windows++
+            }
+            offset = end
+        }
+        if (windows == 0) return 0 to 0
+        return (if (minRms == Int.MAX_VALUE) 0 else minRms) to maxRms
+    }
+
     private fun recordTrace(
         appCtx: Context,
         deps: Deps,
@@ -461,6 +512,8 @@ object HeadlessJarvisRunner {
         finalReply: String,
         spokenSpanish: Boolean,
         error: String,
+        noiseFloorRms: Int = 0,
+        peakRms: Int = 0,
     ) {
         runCatching {
             val logsState = CarLogsStore.get(appCtx).current()
@@ -482,8 +535,8 @@ object HeadlessJarvisRunner {
                     audioMs = audioMs,
                     audioBytes = audioBytes,
                     speechDetected = audioBytes > 44,
-                    noiseFloorRms = 0,
-                    peakRms = 0,
+                    noiseFloorRms = noiseFloorRms,
+                    peakRms = peakRms,
                     savedPlacesCount = placesCount,
                     monthChargeKwh = String.format(Locale.US, "%.1f", monthly.totalChargedKwh),
                     monthChargeCost = logsState.tariffs.formatMoney(monthly.totalChargeCost),

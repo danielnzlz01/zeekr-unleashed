@@ -535,6 +535,12 @@ object GeminiVoiceClient {
         }
     }
 
+    internal fun shouldRetryHttpStatus(code: Int): Boolean =
+        code == 429 || code == 500 || code == 502 || code == 503 || code == 504
+
+    internal fun fallbackModelFor503(cleanModel: String): String? =
+        if (cleanModel.equals("gemini-2.5-flash-lite", ignoreCase = true)) null else "gemini-2.5-flash-lite"
+
     private fun executeGenerateContent(
         apiKey: String,
         modelName: String,
@@ -543,29 +549,51 @@ object GeminiVoiceClient {
         callTimeoutSec: Long = 25L,
     ): GeminiTurnResponse {
         val cleanModel = VoiceAssistantConfig.normalizeModelName(modelName)
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
-        val req = Request.Builder()
-            .url(url)
-            .header("x-goog-api-key", apiKey)
-            .header("Content-Type", "application/json")
-            .post(bodyObj.toString().toRequestBody(mediaJson))
-            .build()
+        val bodyStr = bodyObj.toString()
         val client = resolveClient(context).let { base ->
             if (callTimeoutSec == 25L) base else base.newBuilder()
                 .callTimeout(callTimeoutSec, TimeUnit.SECONDS)
                 .readTimeout(callTimeoutSec, TimeUnit.SECONDS)
                 .build()
         }
-        client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
+
+        val attempts = buildList {
+            add(cleanModel to 0L)
+            add(cleanModel to 600L)
+            fallbackModelFor503(cleanModel)?.let { add(it to 0L) }
+        }
+
+        var lastError: String? = null
+        for ((idx, pair) in attempts.withIndex()) {
+            val (attemptModel, backoffMs) = pair
+            if (backoffMs > 0L) {
+                runCatching { Thread.sleep(backoffMs) }
+            }
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$attemptModel:generateContent"
+            val req = Request.Builder()
+                .url(url)
+                .header("x-goog-api-key", apiKey)
+                .header("Content-Type", "application/json")
+                .post(bodyStr.toRequestBody(mediaJson))
+                .build()
+            client.newCall(req).execute().use { resp: okhttp3.Response ->
+                val raw = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    return parseGenerateContentResponse(raw)
+                }
                 val msg = runCatching {
                     json.parseToJsonElement(raw).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
                 }.getOrNull()
-                error("Gemini HTTP ${resp.code}${if (!msg.isNullOrBlank()) ": $msg" else ""}")
+                lastError = "Gemini HTTP ${resp.code}${if (!msg.isNullOrBlank()) ": $msg" else ""}"
+                val isLast = idx == attempts.lastIndex
+                val nextIsFallback = !isLast && attempts[idx + 1].first != attemptModel
+                if (!shouldRetryHttpStatus(resp.code) || isLast || (nextIsFallback && resp.code != 503 && resp.code != 429)) {
+                    error(lastError!!)
+                }
+                com.openzeekr.app.util.Logx.w("jarvis", "Gemini transient HTTP ${resp.code} on $attemptModel -> retrying (${attempts[idx + 1].first})")
             }
-            return parseGenerateContentResponse(raw)
         }
+        error(lastError ?: "Gemini request failed")
     }
 
     internal fun parseGenerateContentResponse(raw: String): GeminiTurnResponse {

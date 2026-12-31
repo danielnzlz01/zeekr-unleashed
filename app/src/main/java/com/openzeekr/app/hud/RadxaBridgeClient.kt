@@ -21,6 +21,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -319,6 +320,33 @@ object RadxaBridgeClient {
             }
         }.onFailure { err ->
             Logx.w(TAG, "pushOta failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
+        }
+    }
+
+    /** Triggers a clean `sync && reboot` on the Radxa Zero 3W via `POST /reboot` (`radxa-bt-hud` v3.1+). */
+    suspend fun rebootBoard(
+        context: Context,
+        baseUrl: String = DEFAULT_BASE_URL,
+        authKey: String = DEFAULT_AUTH_KEY,
+        timeoutMs: Long = 3_000L,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val (client, route) = buildClient(context, timeoutMs, timeoutMs, timeoutMs)
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/reboot")
+                .header("X-Radxa-Key", authKey)
+                .post(ByteArray(0).toRequestBody(null))
+                .build()
+            Logx.d(TAG, "Requesting Radxa reboot [$route]")
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    error("HTTP ${resp.code}: ${body.take(160)}")
+                }
+                body
+            }
+        }.onFailure { err ->
+            Logx.w(TAG, "rebootBoard failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
         }
     }
 

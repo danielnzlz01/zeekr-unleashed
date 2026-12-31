@@ -276,6 +276,29 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
                         refreshStatus(showFailure = true)
                     },
                 )
+                com.openzeekr.app.ui.StudioButton(
+                    text = if (busyAction == "reboot") stringResource(R.string.whud_radxa_btn_rebooting)
+                    else stringResource(R.string.whud_radxa_btn_reboot_short),
+                    modifier = Modifier.weight(1f),
+                    style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    busy = busyAction == "reboot",
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        busyAction = "reboot"
+                        outputMessage = "Requesting Radxa clean reboot (10.0.0.1:8765)…"
+                        scope.launch {
+                            val res = RadxaBridgeClient.rebootBoard(ctx)
+                            busyAction = null
+                            res.onSuccess {
+                                status = null
+                                outputMessage = "Radxa rebooting — wait ~20 s for Wi-Fi/BT HUD to reconnect."
+                            }.onFailure { err ->
+                                outputMessage = "Reboot failed: ${err.message} (requires radxa-bt-hud v3.1+)"
+                            }
+                        }
+                    },
+                )
             }
 
             if (outputMessage.isNotBlank()) {

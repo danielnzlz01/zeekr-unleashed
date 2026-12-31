@@ -171,6 +171,10 @@ class CarBtEventService : Service() {
                             Logx.d("carbridge", "CarBtEventService: received voice_trigger (ts=${event.tsSec}) -> launching Jarvis")
                             launchJarvisFromBackground(applicationContext)
                         }
+                        "radxa_boot_suspect" -> {
+                            Logx.w("carbridge", "CarBtEventService: received radxa_boot_suspect (elapsedSec=${event.tsSec}) -> notifying user")
+                            notifyRadxaBootSuspect(applicationContext, event.tsSec)
+                        }
                     }
                 }
             } catch (t: Throwable) {
@@ -363,6 +367,34 @@ class CarBtEventService : Service() {
 
         fun clearVoiceTriggerNotification(context: Context) {
             runCatching { NotificationManagerCompat.from(context.applicationContext).cancel(VOICE_WAKE_NOTIF_ID) }
+        }
+
+        internal fun notifyRadxaBootSuspect(context: Context, elapsedSec: Long) {
+            val appCtx = context.applicationContext
+            runCatching {
+                val chId = "radxa_hud_health_v1"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val nm = appCtx.getSystemService(NotificationManager::class.java)
+                    if (nm != null && nm.getNotificationChannel(chId) == null) {
+                        val ch = NotificationChannel(
+                            chId,
+                            "Radxa HUD health",
+                            NotificationManager.IMPORTANCE_DEFAULT,
+                        ).apply {
+                            description = "Alerts if Radxa Zero 3W fails to boot after an armed Sentry session."
+                        }
+                        nm.createNotificationChannel(ch)
+                    }
+                }
+                val notif = CarNotifier.newBuilder(appCtx, chId)
+                    .setContentTitle("Radxa HUD offline after Sentry")
+                    .setContentText("No Radxa connection ${elapsedSec}s after wake — unplug & replug USB if LED isn't blinking.")
+                    .setAutoCancel(true)
+                    .build()
+                NotificationManagerCompat.from(appCtx).notify(43_220, notif)
+            }.onFailure { err ->
+                Logx.d("carbridge", "Radxa boot suspect notify failed: ${err.message}")
+            }
         }
     }
 }

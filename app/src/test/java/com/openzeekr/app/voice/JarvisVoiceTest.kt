@@ -189,4 +189,38 @@ class JarvisVoiceTest {
         val errOutcome = listOf(GeminiVoiceClient.ToolOutcome("control_doors", false, "offline"))
         assertTrue(GeminiVoiceClient.fallbackOutcomeReply(errOutcome, preferSpanish = true).contains("No se pudo"))
     }
+
+    @Test
+    fun geminiRetryFallbackWavRmsAndRadxaEventParsingWork() {
+        assertTrue(GeminiVoiceClient.shouldRetryHttpStatus(503))
+        assertTrue(GeminiVoiceClient.shouldRetryHttpStatus(429))
+        assertTrue(GeminiVoiceClient.shouldRetryHttpStatus(500))
+        assertFalse(GeminiVoiceClient.shouldRetryHttpStatus(400))
+        assertFalse(GeminiVoiceClient.shouldRetryHttpStatus(403))
+
+        assertEquals("gemini-2.5-flash-lite", GeminiVoiceClient.fallbackModelFor503("gemini-3.5-flash-lite"))
+        assertEquals(null, GeminiVoiceClient.fallbackModelFor503("gemini-2.5-flash-lite"))
+
+        // Synthetic 40ms 16kHz mono WAV: first 20ms quiet (amplitude 100), second 20ms speech (amplitude 2000)
+        val wav = ByteArray(44 + 640 * 2)
+        for (i in 0 until 320) {
+            val s = 100
+            wav[44 + i * 2] = (s and 0xFF).toByte()
+            wav[44 + i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+        }
+        for (i in 320 until 640) {
+            val s = 2000
+            wav[44 + i * 2] = (s and 0xFF).toByte()
+            wav[44 + i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+        }
+        val (noiseFloor, peak) = HeadlessJarvisRunner.computeWavRmsStats(wav)
+        assertEquals(100, noiseFloor)
+        assertEquals(2000, peak)
+
+        val radxaEv = com.openzeekr.app.carbridge.CarBtEventService.parseEventLine(
+            """{"event":"radxa_boot_suspect","tsSec":75}""",
+        )
+        assertEquals("radxa_boot_suspect", radxaEv?.name)
+        assertEquals(75L, radxaEv?.tsSec)
+    }
 }
