@@ -1,5 +1,10 @@
 package com.openzeekr.app.autosunshade
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
 import com.openzeekr.app.util.Logx
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -8,10 +13,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
@@ -77,18 +84,60 @@ object CloudySkyClient {
             .build()
     }
 
-    fun fetchCurrentSky(lat: Double, lon: Double): SkySnapshot? =
-        (fetchCurrentSkyResult(lat, lon) as? SkyFetchResult.Ok)?.snapshot
+    private fun clientFor(context: Context?): OkHttpClient {
+        val ctx = context?.applicationContext ?: return http
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return http
+        val bestNet = pickValidatedInternetNetwork(cm) ?: return http
+        return http.newBuilder()
+            .socketFactory(bestNet.socketFactory)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> =
+                    runCatching { bestNet.getAllByName(hostname).toList() }
+                        .getOrElse { Dns.SYSTEM.lookup(hostname) }
+            })
+            .build()
+    }
 
-    fun fetchCurrentSkyResult(lat: Double, lon: Double): SkyFetchResult {
+    @Suppress("DEPRECATION")
+    private fun pickValidatedInternetNetwork(cm: ConnectivityManager): Network? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        val active = cm.activeNetwork
+        val activeCaps = active?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+        if (active != null && activeCaps != null &&
+            activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        ) {
+            return active
+        }
+        var validatedCellular: Network? = null
+        var anyValidated: Network? = null
+        var anyCellularInternet: Network? = null
+        for (net in runCatching { cm.allNetworks }.getOrDefault(emptyArray())) {
+            val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull() ?: continue
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+            val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            if (validated && cellular) validatedCellular = net
+            if (validated && anyValidated == null) anyValidated = net
+            if (cellular && anyCellularInternet == null) anyCellularInternet = net
+        }
+        return validatedCellular ?: anyValidated ?: anyCellularInternet
+    }
+
+    fun fetchCurrentSky(lat: Double, lon: Double, context: Context? = null): SkySnapshot? =
+        (fetchCurrentSkyResult(lat, lon, context) as? SkyFetchResult.Ok)?.snapshot
+
+    fun fetchCurrentSkyResult(lat: Double, lon: Double, context: Context? = null): SkyFetchResult {
         if (!SolarCalculator.isValidCoordinate(lat, lon)) {
             return SkyFetchResult.Err("Invalid GPS coordinates")
         }
         val nowMs = System.currentTimeMillis()
+        val client = clientFor(context)
 
         var openMeteoErr = ""
         for (attempt in 1..2) {
-            when (val r = fetchFromOpenMeteo(lat, lon)) {
+            when (val r = fetchFromOpenMeteo(client, lat, lon)) {
                 is SkyFetchResult.Ok -> {
                     lastCachedSky = CachedSky(lat = lat, lon = lon, fetchedAtMs = nowMs, snapshot = r.snapshot)
                     return r
@@ -105,7 +154,7 @@ object CloudySkyClient {
 
         // Automatic keyless fallback: MET Norway Locationforecast 2.0
         var metNoErr = ""
-        when (val fallback = fetchFromMetNorway(lat, lon)) {
+        when (val fallback = fetchFromMetNorway(client, lat, lon)) {
             is SkyFetchResult.Ok -> {
                 Logx.d("sunshade", "sky fallback succeeded via MET Norway (${fallback.snapshot.cloudCoverPct}%)")
                 lastCachedSky = CachedSky(lat = lat, lon = lon, fetchedAtMs = nowMs, snapshot = fallback.snapshot)
@@ -126,7 +175,7 @@ object CloudySkyClient {
         return SkyFetchResult.Err("Open-Meteo: $openMeteoErr · MET Norway: $metNoErr")
     }
 
-    private fun fetchFromOpenMeteo(lat: Double, lon: Double): SkyFetchResult = try {
+    private fun fetchFromOpenMeteo(client: OkHttpClient, lat: Double, lon: Double): SkyFetchResult = try {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrlOrNull()!!
             .newBuilder()
             .addQueryParameter("latitude", String.format(Locale.US, "%.4f", lat))
@@ -138,7 +187,7 @@ object CloudySkyClient {
             .header("User-Agent", USER_AGENT)
             .get()
             .build()
-        http.newCall(req).execute().use { resp ->
+        client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 SkyFetchResult.Err("HTTP ${resp.code}")
             } else {
@@ -150,7 +199,7 @@ object CloudySkyClient {
         SkyFetchResult.Err(shortError(e))
     }
 
-    private fun fetchFromMetNorway(lat: Double, lon: Double): SkyFetchResult = try {
+    private fun fetchFromMetNorway(client: OkHttpClient, lat: Double, lon: Double): SkyFetchResult = try {
         val url = "https://api.met.no/weatherapi/locationforecast/2.0/compact".toHttpUrlOrNull()!!
             .newBuilder()
             .addQueryParameter("lat", String.format(Locale.US, "%.4f", lat))
@@ -161,7 +210,7 @@ object CloudySkyClient {
             .header("User-Agent", USER_AGENT)
             .get()
             .build()
-        http.newCall(req).execute().use { resp ->
+        client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 SkyFetchResult.Err("HTTP ${resp.code}")
             } else {

@@ -172,8 +172,24 @@ class CarBtEventService : Service() {
                             launchJarvisFromBackground(applicationContext)
                         }
                         "radxa_boot_suspect" -> {
-                            Logx.w("carbridge", "CarBtEventService: received radxa_boot_suspect (elapsedSec=${event.tsSec}) -> notifying user")
-                            notifyRadxaBootSuspect(applicationContext, event.tsSec)
+                            val appCtx = applicationContext
+                            val elapsed = event.tsSec
+                            Thread({
+                                val live = runCatching {
+                                    kotlinx.coroutines.runBlocking {
+                                        com.openzeekr.app.hud.RadxaBridgeClient.fetchStatus(appCtx, timeoutMs = 2_500L).getOrNull()
+                                    }
+                                }.getOrNull()
+                                if (live != null) {
+                                    Logx.d("carbridge", "CarBtEventService: radxa_boot_suspect suppressed — Radxa alive over Wi-Fi (v${live.version}, uptime=${live.uptimeSec}s)")
+                                } else {
+                                    Logx.w("carbridge", "CarBtEventService: received radxa_boot_suspect (elapsedSec=$elapsed) and Wi-Fi probe failed -> notifying user")
+                                    notifyRadxaBootSuspect(appCtx, elapsed)
+                                }
+                            }, "radxa-boot-probe").apply {
+                                isDaemon = true
+                                start()
+                            }
                         }
                     }
                 }

@@ -209,7 +209,7 @@ class AutoSunshadeWorker(
             if (trigger == TriggerSource.BT_CONNECT && solar.desiredAction == SolarCalculator.SunshadeAction.CLOSE) {
                 // Weather-FIRST: check Open-Meteo / MET Norway before ever touching Zeekr Cloud!
                 val sky = if (liveCfg.cloudyDayOpenEnabled && coords != null) {
-                    CloudySkyClient.fetchCurrentSky(coords.first, coords.second)
+                    CloudySkyClient.fetchCurrentSky(coords.first, coords.second, applicationContext)
                 } else {
                     null
                 }
@@ -934,7 +934,7 @@ class AutoSunshadeWorker(
             return Result.success()
         }
 
-        val sky = CloudySkyClient.fetchCurrentSky(coords.first, coords.second)
+        val sky = CloudySkyClient.fetchCurrentSky(coords.first, coords.second, applicationContext)
         if (sky == null) {
             Logx.w("sunshade", "cloudy parked watch: weather check failed -> re-checking in ${CLOUDY_WATCH_INTERVAL_MIN}m")
             enqueueCloudyParkedWatch(applicationContext, delayMin = CLOUDY_WATCH_INTERVAL_MIN, append = true)
@@ -1115,7 +1115,7 @@ class AutoSunshadeWorker(
             return Result.success()
         }
 
-        val sky = CloudySkyClient.fetchCurrentSky(coords.first, coords.second)
+        val sky = CloudySkyClient.fetchCurrentSky(coords.first, coords.second, applicationContext)
         if (sky == null) {
             Logx.w("sunshade", "driving cloudy watch: weather fetch failed -> retrying in ${DRIVING_WATCH_INTERVAL_MIN}m")
             enqueueDrivingCloudyWatch(applicationContext, delayMin = DRIVING_WATCH_INTERVAL_MIN, append = true)

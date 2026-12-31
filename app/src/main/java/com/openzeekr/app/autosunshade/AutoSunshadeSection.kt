@@ -302,7 +302,7 @@ fun AutoSunshadeSection(
                 return@launch
             }
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                CloudySkyClient.fetchCurrentSkyResult(coords.first, coords.second)
+                CloudySkyClient.fetchCurrentSkyResult(coords.first, coords.second, ctx)
             }
             checkingSky = false
             when (result) {
