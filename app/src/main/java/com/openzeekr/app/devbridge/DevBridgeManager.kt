@@ -590,6 +590,7 @@ object DevBridgeManager {
                         put("drops", radxaStatus.drops)
                         put("jpeg_quality", radxaStatus.jpegQuality)
                         put("last_ota_status", radxaStatus.lastOtaStatus)
+                        if (radxaStatus.usbState.isNotEmpty()) put("usb_state", radxaStatus.usbState)
                     })
                 }
                 if (radxaLogLines.isNotEmpty()) {

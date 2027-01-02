@@ -70,6 +70,7 @@ object RadxaBridgeClient {
         val drops: Int,
         val jpegQuality: Int,
         val lastOtaStatus: String,
+        val usbState: String = "",
     ) {
         val shortBinarySha: String
             get() = if (binarySha256.length >= 8) binarySha256.take(8) else binarySha256
@@ -110,6 +111,7 @@ object RadxaBridgeClient {
             drops = obj["drops"]?.jsonPrimitive?.intOrNull ?: 0,
             jpegQuality = obj["jpeg_quality"]?.jsonPrimitive?.intOrNull ?: 0,
             lastOtaStatus = obj["last_ota_status"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            usbState = obj["usb_state"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         )
     }
 
@@ -140,6 +142,7 @@ object RadxaBridgeClient {
         put("drops", s.drops)
         put("jpeg_quality", s.jpegQuality)
         put("last_ota_status", s.lastOtaStatus)
+        if (s.usbState.isNotEmpty()) put("usb_state", s.usbState)
     }
 
     private class LocalAddressSocketFactory(private val localAddr: InetAddress) : SocketFactory() {
@@ -233,6 +236,16 @@ object RadxaBridgeClient {
         return builder.build() to "default($wifiDesc)"
     }
 
+    /**
+     * Returns true when targeting the default Radxa AP URL (`10.0.0.1:8765`) while the phone is
+     * clearly on a different Wi-Fi LAN (e.g. home `192.168.x.x`) or has no `10.0.0.x` interface.
+     * Avoids a wasted 2.5 s TCP timeout and noisy `W/radxa_bridge` log spam when away from the car.
+     */
+    internal fun isNonRadxaDefaultRoute(baseUrl: String, route: String): Boolean {
+        if (baseUrl.trimEnd('/') != DEFAULT_BASE_URL) return false
+        return !route.startsWith("wifi-net:10.0.0.") && !route.startsWith("iface:10.0.0.")
+    }
+
     suspend fun fetchStatus(
         context: Context,
         baseUrl: String = DEFAULT_BASE_URL,
@@ -240,6 +253,10 @@ object RadxaBridgeClient {
         timeoutMs: Long = 2_500L,
     ): Result<RadxaStatus> = withContext(Dispatchers.IO) {
         val (client, route) = buildClient(context, timeoutMs, timeoutMs, timeoutMs)
+        if (isNonRadxaDefaultRoute(baseUrl, route)) {
+            Logx.d(TAG, "fetchStatus skipped [$route]: not on Radxa 10.0.0.x Wi-Fi")
+            return@withContext Result.failure(java.io.IOException("Not on Radxa 10.0.0.x Wi-Fi ($route)"))
+        }
         runCatching {
             val req = Request.Builder()
                 .url("${baseUrl.trimEnd('/')}/status")
@@ -266,6 +283,10 @@ object RadxaBridgeClient {
         timeoutMs: Long = 3_000L,
     ): Result<String> = withContext(Dispatchers.IO) {
         val (client, route) = buildClient(context, timeoutMs, timeoutMs, timeoutMs)
+        if (isNonRadxaDefaultRoute(baseUrl, route)) {
+            Logx.d(TAG, "fetchLogs skipped [$route]: not on Radxa 10.0.0.x Wi-Fi")
+            return@withContext Result.failure(java.io.IOException("Not on Radxa 10.0.0.x Wi-Fi ($route)"))
+        }
         runCatching {
             val req = Request.Builder()
                 .url("${baseUrl.trimEnd('/')}/logs?max_bytes=${maxBytes.coerceIn(1024, 512 * 1024)}")
@@ -347,6 +368,37 @@ object RadxaBridgeClient {
             }
         }.onFailure { err ->
             Logx.w(TAG, "rebootBoard failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
+        }
+    }
+
+    /**
+     * Triggers a USB OTG gadget soft-replug (UDC unbind/rebind) on the Radxa Zero 3W via
+     * `POST /usb-reset` (`radxa-bt-hud` v3.2+) so the car head unit re-enumerates Android Auto
+     * without physically unplugging the USB cable.
+     */
+    suspend fun resetUsbGadget(
+        context: Context,
+        baseUrl: String = DEFAULT_BASE_URL,
+        authKey: String = DEFAULT_AUTH_KEY,
+        timeoutMs: Long = 4_000L,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val (client, route) = buildClient(context, timeoutMs, timeoutMs, timeoutMs)
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/usb-reset")
+                .header("X-Radxa-Key", authKey)
+                .post(ByteArray(0).toRequestBody(null))
+                .build()
+            Logx.d(TAG, "Requesting Radxa USB gadget soft-replug [$route]")
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    error("HTTP ${resp.code}: ${body.take(160)}")
+                }
+                body
+            }
+        }.onFailure { err ->
+            Logx.w(TAG, "resetUsbGadget failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
         }
     }
 

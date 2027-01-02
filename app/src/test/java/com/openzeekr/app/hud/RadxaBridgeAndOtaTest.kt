@@ -100,6 +100,7 @@ class RadxaBridgeAndOtaTest {
                 drops = 0,
                 jpegQuality = 72,
                 lastOtaStatus = "ok:aaaa",
+                usbState = "configured",
             )
             val snap = RadxaBridgeClient.SavedRadxaLogs(
                 capturedAtMs = 1_766_600_000_000L,
@@ -111,9 +112,19 @@ class RadxaBridgeAndOtaTest {
             assertEquals(snap.capturedAtMs, loaded.capturedAtMs)
             assertEquals("3.0.0", loaded.status.version)
             assertEquals(51.2, loaded.status.cpuTempC!!, 0.01)
+            assertEquals("configured", loaded.status.usbState)
             assertEquals(2, loaded.lineCount)
         } finally {
             tmp.delete()
         }
+    }
+
+    @Test
+    fun isNonRadxaDefaultRoute_skipsHomeWifiAndAllowsRadxaSubnetAndCustomUrls() {
+        assertTrue(RadxaBridgeClient.isNonRadxaDefaultRoute(RadxaBridgeClient.DEFAULT_BASE_URL, "wifi:192.168.101.106"))
+        assertTrue(RadxaBridgeClient.isNonRadxaDefaultRoute(RadxaBridgeClient.DEFAULT_BASE_URL, "default(no-wifi-ip)"))
+        assertFalse(RadxaBridgeClient.isNonRadxaDefaultRoute(RadxaBridgeClient.DEFAULT_BASE_URL, "wifi-net:10.0.0.42"))
+        assertFalse(RadxaBridgeClient.isNonRadxaDefaultRoute(RadxaBridgeClient.DEFAULT_BASE_URL, "iface:10.0.0.42"))
+        assertFalse(RadxaBridgeClient.isNonRadxaDefaultRoute("http://127.0.0.1:8765", "wifi:192.168.101.106"))
     }
 }

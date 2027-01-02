@@ -121,9 +121,15 @@ data class ChargeLogEntry(
     fun isHomeCharge(homeZoneHint: String): Boolean {
         val z = zoneName.trim()
         if (z.isEmpty()) return false
-        val hint = homeZoneHint.trim()
-        if (hint.isNotEmpty() && z.equals(hint, ignoreCase = true)) return true
-        return z.equals("Home", ignoreCase = true) || z.equals("Casa", ignoreCase = true)
+        val zl = z.lowercase(Locale.ROOT)
+        val hints = homeZoneHint.split(',', ';')
+            .map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+        for (h in hints) {
+            if (zl == h || zl.startsWith("$h ") || zl.startsWith("$h-")) return true
+        }
+        return zl == "home" || zl.startsWith("home ") || zl.startsWith("home-") ||
+            zl == "casa" || zl.startsWith("casa ") || zl.startsWith("casa-")
     }
 
     fun effectiveKwh(batteryCapacityKwh: Double): Double {
@@ -444,9 +450,15 @@ class CarLogsStore private constructor(
         } ?: fusedTrips
         val incomingCharges = delta.charges.filterNot { it.id in prev.deletedChargeIds }
         val (mergedTrips, addedTrips) = mergeTrips(prev.trips, incomingTrips)
-        val (mergedCharges, addedCharges) = mergeCharges(prev.charges, incomingCharges)
-        val nextTripId = maxOf(prev.lastTripId, delta.latestTripId, mergedTrips.maxOfOrNull { it.id } ?: 0L)
-        val nextChargeId = maxOf(prev.lastChargeId, delta.latestChargeId, mergedCharges.maxOfOrNull { it.id } ?: 0L)
+        val (syncedCharges, addedSyncedCharges) = mergeCharges(prev.charges, incomingCharges)
+        val (mergedCharges, inferredCharges) = inferMissingChargesFromTrips(
+            trips = mergedTrips,
+            existingCharges = syncedCharges,
+            deletedChargeIds = prev.deletedChargeIds,
+        )
+        val addedCharges = addedSyncedCharges + inferredCharges
+        val nextTripId = maxOf(prev.lastTripId, delta.latestTripId, mergedTrips.filter { it.id > 0L }.maxOfOrNull { it.id } ?: 0L)
+        val nextChargeId = maxOf(prev.lastChargeId, delta.latestChargeId, mergedCharges.filter { it.id > 0L }.maxOfOrNull { it.id } ?: 0L)
         val (nextSyncedAtMs, nextTransport) = resolveSyncMetadata(
             prevSyncedAtMs = prev.lastSyncedAtMs,
             prevTransport = prev.lastTransport,
@@ -482,11 +494,17 @@ class CarLogsStore private constructor(
             .mapNotNull { fromCloudJourneyTrip(it, zones) }
             .filterNot { it.id in prev.deletedTripIds }
         val (mergedTrips, added) = mergeCloudTrips(prev.trips, converted)
-        if (added > 0) {
+        val (mergedCharges, inferredCharges) = inferMissingChargesFromTrips(
+            trips = mergedTrips,
+            existingCharges = prev.charges,
+            deletedChargeIds = prev.deletedChargeIds,
+        )
+        if (added > 0 || inferredCharges > 0) {
             val next = prev.copy(
                 trips = mergedTrips,
-                lastSyncedAtMs = nowMs,
-                lastTransport = "cloud",
+                charges = mergedCharges,
+                lastSyncedAtMs = if (added > 0) nowMs else prev.lastSyncedAtMs,
+                lastTransport = if (added > 0) "cloud" else prev.lastTransport,
             )
             write(next)
             _state.value = next
@@ -502,13 +520,18 @@ class CarLogsStore private constructor(
     ): CarLogsState = synchronized(lock) {
         val prev = _state.value
         val (mergedTrips, _) = mergeTrips(prev.trips, trips)
-        val (mergedCharges, _) = mergeCharges(prev.charges, charges)
+        val (syncedCharges, _) = mergeCharges(prev.charges, charges)
+        val (mergedCharges, _) = inferMissingChargesFromTrips(
+            trips = mergedTrips,
+            existingCharges = syncedCharges,
+            deletedChargeIds = prev.deletedChargeIds,
+        )
         val next = prev.copy(
             tariffs = tariffs?.let(::sanitizeTariffs) ?: prev.tariffs,
             trips = mergedTrips,
             charges = mergedCharges,
-            lastTripId = maxOf(prev.lastTripId, mergedTrips.maxOfOrNull { it.id } ?: 0L),
-            lastChargeId = maxOf(prev.lastChargeId, mergedCharges.maxOfOrNull { it.id } ?: 0L),
+            lastTripId = maxOf(prev.lastTripId, mergedTrips.filter { it.id > 0L }.maxOfOrNull { it.id } ?: 0L),
+            lastChargeId = maxOf(prev.lastChargeId, mergedCharges.filter { it.id > 0L }.maxOfOrNull { it.id } ?: 0L),
         )
         write(next)
         _state.value = next
@@ -555,9 +578,20 @@ class CarLogsStore private constructor(
             ed.apply()
             trips = cleaned
         }
-        val charges = parseChargesArray(readJsonBlob(chargesFile(), K_CHARGES_JSON))
         val deletedTrips = parseIdSet(prefs.getString(K_DELETED_TRIP_IDS, "").orEmpty())
         val deletedCharges = parseIdSet(prefs.getString(K_DELETED_CHARGE_IDS, "").orEmpty())
+        var charges = parseChargesArray(readJsonBlob(chargesFile(), K_CHARGES_JSON))
+        val (withInferredCharges, inferredAdded) = inferMissingChargesFromTrips(
+            trips = trips,
+            existingCharges = charges,
+            deletedChargeIds = deletedCharges,
+        )
+        if (inferredAdded > 0) {
+            charges = withInferredCharges
+            val ed = prefs.edit()
+            writeJsonBlob(chargesFile(), K_CHARGES_JSON, serializeCharges(charges), ed)
+            ed.apply()
+        }
         val tariffs = sanitizeTariffs(
             TariffConfig(
                 currency = prefs.getString(K_CURRENCY, "MXN").orEmpty(),
@@ -570,8 +604,8 @@ class CarLogsStore private constructor(
         return CarLogsState(
             trips = trips,
             charges = charges,
-            lastTripId = prefs.getLong(K_LAST_TRIP_ID, trips.maxOfOrNull { it.id } ?: 0L),
-            lastChargeId = prefs.getLong(K_LAST_CHARGE_ID, charges.maxOfOrNull { it.id } ?: 0L),
+            lastTripId = prefs.getLong(K_LAST_TRIP_ID, trips.filter { it.id > 0L }.maxOfOrNull { it.id } ?: 0L),
+            lastChargeId = prefs.getLong(K_LAST_CHARGE_ID, charges.filter { it.id > 0L }.maxOfOrNull { it.id } ?: 0L),
             lastSyncedAtMs = prefs.getLong(K_LAST_SYNCED_MS, 0L),
             lastTransport = prefs.getString(K_LAST_TRANSPORT, "").orEmpty(),
             tariffs = tariffs,
@@ -811,16 +845,118 @@ class CarLogsStore private constructor(
             return sorted to added
         }
 
-        /** Pure merge preserving user receipt overrides on existing charge IDs. */
+        private const val CHARGE_OVERLAP_PAD_SEC = 900L
+        private const val INFERRED_CHARGE_MIN_SOC_JUMP = 5
+        private const val INFERRED_CHARGE_MIN_GAP_SEC = 300L
+        private const val INFERRED_CHARGE_MAX_GAP_SEC = 14L * 86_400L
+        private const val INFERRED_CHARGE_ID_BASE = -1_000_000_000L
+
+        internal fun chargesOverlap(
+            a: ChargeLogEntry,
+            b: ChargeLogEntry,
+            padSec: Long = CHARGE_OVERLAP_PAD_SEC,
+        ): Boolean {
+            if (a.startSec <= 0L || b.startSec <= 0L) return false
+            val aEnd = maxOf(a.startSec, a.endSec)
+            val bEnd = maxOf(b.startSec, b.endSec)
+            return a.startSec <= bEnd + padSec && b.startSec <= aEnd + padSec
+        }
+
+        /**
+         * Infers missing charging sessions from consecutive trips that show an unlogged SoC jump
+         * (`>= +5%` across a 5 min..14 day parked gap), such as overnight AC charges missed while
+         * the car head unit was in deep sleep or updated.
+         *
+         * Synthesized entries use deterministic negative IDs (`<= -1_000_000_000`) so they never
+         * disturb the car-side `lastChargeId` sync cursor, respect [deletedChargeIds] tombstones,
+         * and are automatically replaced if a real car-recorded charge arrives for that window.
+         */
+        fun inferMissingChargesFromTrips(
+            trips: List<TripLogEntry>,
+            existingCharges: List<ChargeLogEntry>,
+            deletedChargeIds: Set<Long> = emptySet(),
+        ): Pair<List<ChargeLogEntry>, Int> {
+            val validSocTrips = trips
+                .filter { it.startSec > 0L && it.endSec >= it.startSec && it.startSoc in 0..100 && it.endSoc in 0..100 }
+                .sortedBy { it.startSec }
+            if (validSocTrips.size < 2) return existingCharges to 0
+
+            val noSocTrips = trips.filter { it.startSec > 0L && (it.startSoc !in 0..100 || it.endSoc !in 0..100) }
+            val result = existingCharges.toMutableList()
+            val existingIds = result.map { it.id }.toHashSet()
+            var added = 0
+
+            for (i in 0 until validSocTrips.size - 1) {
+                val prev = validSocTrips[i]
+                val next = validSocTrips[i + 1]
+                val socJump = next.startSoc - prev.endSoc
+                if (socJump < INFERRED_CHARGE_MIN_SOC_JUMP) continue
+                val gapSec = next.startSec - prev.endSec
+                if (gapSec !in INFERRED_CHARGE_MIN_GAP_SEC..INFERRED_CHARGE_MAX_GAP_SEC) continue
+
+                val id = INFERRED_CHARGE_ID_BASE - (prev.endSec / 60L)
+                if (id in deletedChargeIds || id in existingIds) continue
+
+                val candidate = ChargeLogEntry(
+                    id = id,
+                    startSec = prev.endSec,
+                    endSec = next.startSec,
+                    startSoc = prev.endSoc,
+                    endSoc = next.startSoc,
+                    startRangeKm = prev.endRangeKm,
+                    endRangeKm = next.startRangeKm,
+                    zoneName = run {
+                        val hadInterveningCloudTrip = noSocTrips.any { it.startSec in prev.endSec..next.startSec }
+                        if (hadInterveningCloudTrip) {
+                            next.startZone.ifBlank { prev.endZone }
+                        } else {
+                            prev.endZone.ifBlank { next.startZone }
+                        }
+                    },
+                    note = "Auto-recovered from SoC jump",
+                )
+                if (result.any { chargesOverlap(it, candidate) }) continue
+
+                result.add(candidate)
+                existingIds.add(id)
+                added++
+            }
+
+            if (added == 0) return existingCharges to 0
+            val sorted = result.sortedByDescending { it.startSec }.take(MAX_STORED)
+            return sorted to added
+        }
+
+        /**
+         * Pure merge preserving user receipt overrides on existing charge IDs.
+         * When a real car-recorded charge (`id > 0`) arrives, any overlapping negative-ID
+         * auto-recovered placeholder is upgraded/replaced automatically.
+         */
         fun mergeCharges(existing: List<ChargeLogEntry>, incoming: List<ChargeLogEntry>): Pair<List<ChargeLogEntry>, Int> {
             val map = LinkedHashMap<Long, ChargeLogEntry>()
             existing.forEach { map[it.id] = it }
             var added = 0
             incoming.forEach { c ->
+                var inheritedReceipt: ChargeLogEntry? = null
+                if (c.id > 0L) {
+                    val staleInferred = map.values.filter { it.id < 0L && chargesOverlap(it, c) }
+                    if (staleInferred.size == 1 && staleInferred[0].isReceiptEdited) {
+                        inheritedReceipt = staleInferred[0]
+                    }
+                    staleInferred.forEach { map.remove(it.id) }
+                }
                 val prev = map[c.id]
                 if (prev == null) {
                     added++
-                    map[c.id] = c
+                    map[c.id] = if (inheritedReceipt != null) {
+                        c.copy(
+                            paidCost = inheritedReceipt.paidCost,
+                            exactKwh = inheritedReceipt.exactKwh,
+                            chargerName = inheritedReceipt.chargerName,
+                        )
+                    } else {
+                        c
+                    }
                 } else {
                     map[c.id] = c.copy(
                         paidCost = prev.paidCost,

@@ -135,6 +135,20 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
                     fontSize = 11.sp,
                     color = Brand.muted,
                 )
+                if (st.usbState.isNotBlank()) {
+                    val usbOk = st.usbState.equals("configured", ignoreCase = true)
+                    Text(
+                        text = if (usbOk) {
+                            "USB: ${st.usbState}"
+                        } else {
+                            "USB: ${st.usbState} · tap Reset USB"
+                        },
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (usbOk) FontWeight.Normal else FontWeight.SemiBold,
+                        color = if (usbOk) Brand.good else Brand.energy,
+                    )
+                }
                 if (st.lastOtaStatus.isNotBlank()) {
                     Text(
                         text = "Last OTA: ${st.lastOtaStatus}",
@@ -274,6 +288,37 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
                     onClick = {
                         if (busyAction != null) return@StudioButton
                         refreshStatus(showFailure = true)
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.openzeekr.app.ui.StudioButton(
+                    text = if (busyAction == "usb_reset") stringResource(R.string.whud_radxa_btn_usb_resetting)
+                    else stringResource(R.string.whud_radxa_btn_usb_reset_short),
+                    modifier = Modifier.weight(1f),
+                    style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    busy = busyAction == "usb_reset",
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        busyAction = "usb_reset"
+                        outputMessage = "Soft-replugging Radxa USB gadget (10.0.0.1:8765)…"
+                        scope.launch {
+                            val res = RadxaBridgeClient.resetUsbGadget(ctx)
+                            res.onSuccess {
+                                outputMessage = "USB gadget soft-replugged — waiting for car to re-enumerate Android Auto…"
+                                kotlinx.coroutines.delay(2_500L)
+                                status = RadxaBridgeClient.fetchStatus(ctx).getOrNull() ?: status
+                                outputMessage = "USB gadget soft-replugged — Android Auto should appear within ~5 s."
+                            }.onFailure { err ->
+                                outputMessage = "USB reset failed: ${err.message} (requires radxa-bt-hud v3.2+)"
+                            }
+                            busyAction = null
+                        }
                     },
                 )
                 com.openzeekr.app.ui.StudioButton(

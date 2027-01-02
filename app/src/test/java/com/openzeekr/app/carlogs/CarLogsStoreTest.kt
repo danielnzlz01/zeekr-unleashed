@@ -116,4 +116,102 @@ class CarLogsStoreTest {
         assertEquals("AC", formatTripHvacBadge(96))
         assertEquals("AC", formatTripHvacBadge(100))
     }
+
+    @Test
+    fun isHomeCharge_matchesCasaAndHomePrefixesAndCommaHints() {
+        fun chargeAt(zone: String) = ChargeLogEntry(
+            id = 1L, startSec = 1000L, endSec = 5000L,
+            startSoc = 42, endSoc = 85, startRangeKm = 210, endRangeKm = 425,
+            zoneName = zone,
+        )
+
+        assertTrue(chargeAt("Casa Suiza").isHomeCharge("Home"))
+        assertTrue(chargeAt("Casa Astron").isHomeCharge("Home"))
+        assertTrue(chargeAt("Home Garage").isHomeCharge("Home"))
+        assertTrue(chargeAt("casa-sur").isHomeCharge("Home"))
+        assertTrue(chargeAt("Depto Polanco").isHomeCharge("Casa Suiza, Depto Polanco"))
+        org.junit.Assert.assertFalse(chargeAt("Casablanca Mall").isHomeCharge("Home"))
+        org.junit.Assert.assertFalse(chargeAt("Work").isHomeCharge("Home"))
+        org.junit.Assert.assertFalse(chargeAt("").isHomeCharge("Home"))
+    }
+
+    @Test
+    fun inferMissingChargesFromTrips_recoversOvernightDeepSleepChargeAndRespectsTombstoneAndUpgrade() {
+        val dec30EveningTrip = TripLogEntry(
+            id = 101L,
+            startSec = 1798670000L,
+            endSec = 1798671800L,
+            distKm = 14.2,
+            startSoc = 46,
+            endSoc = 42,
+            startRangeKm = 230,
+            endRangeKm = 210,
+            avgSpeedKmh = 35.0,
+            maxSpeedKmh = 72,
+            regenPct = 30,
+            startZone = "Work",
+            endZone = "Casa Suiza",
+        )
+        val dec31MorningTrip = TripLogEntry(
+            id = 102L,
+            startSec = 1798715000L, // +12h later
+            endSec = 1798716800L,
+            distKm = 12.0,
+            startSoc = 85,
+            endSoc = 82,
+            startRangeKm = 425,
+            endRangeKm = 410,
+            avgSpeedKmh = 38.0,
+            maxSpeedKmh = 80,
+            regenPct = 28,
+            startZone = "",
+            endZone = "Work",
+        )
+
+        val (recovered, added) = CarLogsStore.inferMissingChargesFromTrips(
+            trips = listOf(dec31MorningTrip, dec30EveningTrip),
+            existingCharges = emptyList(),
+        )
+        assertEquals(1, added)
+        assertEquals(1, recovered.size)
+        val inferred = recovered[0]
+        assertTrue(inferred.id < 0L)
+        assertEquals(42, inferred.startSoc)
+        assertEquals(85, inferred.endSoc)
+        assertEquals("Casa Suiza", inferred.zoneName)
+        assertTrue(inferred.isHomeCharge("Home"))
+
+        // Idempotent on second pass
+        val (secondPass, addedSecond) = CarLogsStore.inferMissingChargesFromTrips(
+            trips = listOf(dec31MorningTrip, dec30EveningTrip),
+            existingCharges = recovered,
+        )
+        assertEquals(0, addedSecond)
+        assertEquals(1, secondPass.size)
+
+        // Respects user deletion tombstone
+        val (afterDelete, addedAfterDelete) = CarLogsStore.inferMissingChargesFromTrips(
+            trips = listOf(dec31MorningTrip, dec30EveningTrip),
+            existingCharges = emptyList(),
+            deletedChargeIds = setOf(inferred.id),
+        )
+        assertEquals(0, addedAfterDelete)
+        assertTrue(afterDelete.isEmpty())
+
+        // Real positive-ID car charge upgrades & replaces overlapping inferred placeholder
+        val realCarCharge = ChargeLogEntry(
+            id = 14L,
+            startSec = dec30EveningTrip.endSec + 120L,
+            endSec = dec30EveningTrip.endSec + 20_000L,
+            startSoc = 42,
+            endSoc = 85,
+            startRangeKm = 210,
+            endRangeKm = 425,
+            zoneName = "Casa Suiza",
+        )
+        val (upgraded, addedUpgraded) = CarLogsStore.mergeCharges(recovered, listOf(realCarCharge))
+        assertEquals(1, addedUpgraded)
+        assertEquals(1, upgraded.size)
+        assertEquals(14L, upgraded[0].id)
+    }
 }

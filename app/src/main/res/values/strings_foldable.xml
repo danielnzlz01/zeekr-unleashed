@@ -88,6 +88,8 @@
     <string name="whud_radxa_btn_refresh_short">Refresh</string>
     <string name="whud_radxa_btn_reboot_short">Reboot</string>
     <string name="whud_radxa_btn_rebooting">Rebooting…</string>
+    <string name="whud_radxa_btn_usb_reset_short">Reset USB</string>
+    <string name="whud_radxa_btn_usb_resetting">Resetting USB…</string>
     <!-- ===== Concise System Hub & Decluttered Copy (v4) ===== -->
     <string name="system_cat_integrations_sub">Region · Backup · Jarvis</string>
     <string name="system_cat_key_ble_connected">BLE connected</string>

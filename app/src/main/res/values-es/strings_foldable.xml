@@ -88,6 +88,8 @@
     <string name="whud_radxa_btn_refresh_short">Actualizar</string>
     <string name="whud_radxa_btn_reboot_short">Reiniciar</string>
     <string name="whud_radxa_btn_rebooting">Reiniciando…</string>
+    <string name="whud_radxa_btn_usb_reset_short">Reiniciar USB</string>
+    <string name="whud_radxa_btn_usb_resetting">Reiniciando USB…</string>
     <!-- ===== Textos concisos para Sistema, Seguridad, Inteligente y Ajustes (v4) ===== -->
     <string name="system_cat_integrations_sub">Región · Respaldo · Jarvis</string>
     <string name="system_cat_key_ble_connected">BLE conectado</string>
