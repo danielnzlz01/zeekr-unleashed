@@ -83,6 +83,23 @@ object RadxaBridgeClient {
         val error: String = "",
     )
 
+    data class BtRepairResult(
+        val ok: Boolean,
+        val paired: Boolean,
+        val controllerMac: String,
+        val targetMac: String,
+        val output: String,
+        val error: String = "",
+    )
+
+    data class ExecResult(
+        val ok: Boolean,
+        val exitCode: Int,
+        val timedOut: Boolean,
+        val output: String,
+        val error: String = "",
+    )
+
     data class SavedRadxaLogs(
         val capturedAtMs: Long,
         val status: RadxaStatus,
@@ -122,6 +139,31 @@ object RadxaBridgeClient {
             ok = ok,
             status = obj["status"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             newSha256 = obj["new_sha256"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty(),
+            error = obj["error"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        )
+    }
+
+    internal fun parseBtRepairResponseJson(raw: String): BtRepairResult {
+        val obj = json.parseToJsonElement(raw).jsonObject
+        val ok = obj["ok"]?.jsonPrimitive?.booleanOrNull ?: false
+        return BtRepairResult(
+            ok = ok,
+            paired = obj["paired"]?.jsonPrimitive?.booleanOrNull ?: false,
+            controllerMac = obj["controller_mac"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            targetMac = obj["target_mac"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            output = obj["output"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            error = obj["error"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        )
+    }
+
+    internal fun parseExecResponseJson(raw: String): ExecResult {
+        val obj = json.parseToJsonElement(raw).jsonObject
+        val ok = obj["ok"]?.jsonPrimitive?.booleanOrNull ?: false
+        return ExecResult(
+            ok = ok,
+            exitCode = obj["exit_code"]?.jsonPrimitive?.intOrNull ?: -1,
+            timedOut = obj["timed_out"]?.jsonPrimitive?.booleanOrNull ?: false,
+            output = obj["output"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             error = obj["error"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         )
     }
@@ -399,6 +441,92 @@ object RadxaBridgeClient {
             }
         }.onFailure { err ->
             Logx.w(TAG, "resetUsbGadget failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
+        }
+    }
+
+    /**
+     * Cleans stale old-board BlueZ controller MAC folders and runs `bluetoothctl` scan/pair/trust
+     * against the Zeekr head unit via `POST /bt-repair` (`radxa-bt-hud` v3.2.1+).
+     */
+    suspend fun repairCarBluetooth(
+        context: Context,
+        targetMac: String = "",
+        baseUrl: String = DEFAULT_BASE_URL,
+        authKey: String = DEFAULT_AUTH_KEY,
+    ): Result<BtRepairResult> = withContext(Dispatchers.IO) {
+        val (client, route) = buildClient(
+            context = context,
+            connectTimeoutMs = 4_000L,
+            readTimeoutMs = 40_000L,
+            writeTimeoutMs = 5_000L,
+        )
+        runCatching {
+            val cleanMac = targetMac.trim()
+            val url = if (cleanMac.isNotEmpty()) {
+                "${baseUrl.trimEnd('/')}/bt-repair?mac=$cleanMac"
+            } else {
+                "${baseUrl.trimEnd('/')}/bt-repair"
+            }
+            val req = Request.Builder()
+                .url(url)
+                .header("X-Radxa-Key", authKey)
+                .post(ByteArray(0).toRequestBody(null))
+                .build()
+            Logx.d(TAG, "Requesting Radxa Car BT repair [$route]")
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val parsedErr = runCatching { parseBtRepairResponseJson(body).error }.getOrNull()
+                    error("HTTP ${resp.code}${if (!parsedErr.isNullOrBlank()) ": $parsedErr" else ": ${body.take(160)}"}")
+                }
+                val parsed = parseBtRepairResponseJson(body)
+                if (!parsed.ok) error(parsed.error.ifBlank { "BT repair failed" })
+                parsed
+            }
+        }.onFailure { err ->
+            Logx.w(TAG, "repairCarBluetooth failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
+        }
+    }
+
+    /**
+     * Runs a shell command on the Radxa Zero 3W via `POST /exec?timeout=N` (`radxa-bt-hud` v3.2.1+)
+     * and returns exit code + captured stdout/stderr.
+     */
+    suspend fun execShellCommand(
+        context: Context,
+        command: String,
+        timeoutSec: Int = 20,
+        baseUrl: String = DEFAULT_BASE_URL,
+        authKey: String = DEFAULT_AUTH_KEY,
+    ): Result<ExecResult> = withContext(Dispatchers.IO) {
+        val trimmed = command.trim()
+        val boundedSec = timeoutSec.coerceIn(1, 30)
+        val (client, route) = buildClient(
+            context = context,
+            connectTimeoutMs = 4_000L,
+            readTimeoutMs = (boundedSec + 10) * 1_000L,
+            writeTimeoutMs = 5_000L,
+        )
+        runCatching {
+            require(trimmed.isNotEmpty()) { "Command is empty" }
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/exec?timeout=$boundedSec")
+                .header("X-Radxa-Key", authKey)
+                .post(trimmed.toRequestBody("text/plain; charset=utf-8".toMediaType()))
+                .build()
+            Logx.d(TAG, "Running Radxa shell command [$route] (${trimmed.length} chars)")
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val parsedErr = runCatching { parseExecResponseJson(body).error }.getOrNull()
+                    error("HTTP ${resp.code}${if (!parsedErr.isNullOrBlank()) ": $parsedErr" else ": ${body.take(160)}"}")
+                }
+                val parsed = parseExecResponseJson(body)
+                if (!parsed.ok) error(parsed.error.ifBlank { "Exec failed" })
+                parsed
+            }
+        }.onFailure { err ->
+            Logx.w(TAG, "execShellCommand failed [$route]: ${err.javaClass.simpleName}: ${err.message}")
         }
     }
 

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,8 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
     var savedLogs by remember { mutableStateOf(RadxaBridgeClient.loadSavedLogsSnapshot(ctx)) }
     var busyAction by remember { mutableStateOf<String?>(null) }
     var outputMessage by remember { mutableStateOf("") }
+    var showShell by remember { mutableStateOf(false) }
+    var shellCommand by remember { mutableStateOf("") }
 
     fun refreshStatus(showFailure: Boolean = false) {
         scope.launch {
@@ -346,20 +351,129 @@ internal fun RadxaHealthAndOtaCard(modifier: Modifier = Modifier) {
                 )
             }
 
-            if (outputMessage.isNotBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Brand.surface2)
-                        .padding(10.dp),
-                ) {
-                    Text(
-                        text = outputMessage,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.openzeekr.app.ui.StudioButton(
+                    text = if (busyAction == "bt_repair") stringResource(R.string.whud_radxa_btn_bt_repairing)
+                    else stringResource(R.string.whud_radxa_btn_bt_repair_short),
+                    modifier = Modifier.weight(1f),
+                    style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    busy = busyAction == "bt_repair",
+                    onClick = {
+                        if (busyAction != null) return@StudioButton
+                        busyAction = "bt_repair"
+                        outputMessage = "Cleaning stale BlueZ folders & re-pairing Zeekr BT (~18 s)… Keep Zeekr Bluetooth settings open and tap Pair if prompted."
+                        scope.launch {
+                            val res = RadxaBridgeClient.repairCarBluetooth(ctx)
+                            res.onSuccess { r ->
+                                val header = if (r.paired) {
+                                    "BT paired OK (${r.controllerMac.ifBlank { "hci0" }} -> ${r.targetMac})."
+                                } else {
+                                    "BT repair ran (not yet paired — open Zeekr Bluetooth settings, forget old Radxa entries & tap Repair Car BT again)."
+                                }
+                                outputMessage = if (r.output.isNotBlank()) "$header\n${r.output}" else header
+                                kotlinx.coroutines.delay(2_000L)
+                                status = RadxaBridgeClient.fetchStatus(ctx).getOrNull() ?: status
+                            }.onFailure { err ->
+                                outputMessage = "BT repair failed: ${err.message} (requires radxa-bt-hud v3.2.1+)"
+                            }
+                            busyAction = null
+                        }
+                    },
+                )
+                com.openzeekr.app.ui.StudioButton(
+                    text = stringResource(R.string.whud_radxa_btn_shell_short),
+                    modifier = Modifier.weight(1f),
+                    style = if (showShell) com.openzeekr.app.ui.StudioButtonStyle.Primary else com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                    enabled = busyAction == null,
+                    onClick = { showShell = !showShell },
+                )
+            }
+
+            if (showShell) {
+                OutlinedTextField(
+                    value = shellCommand,
+                    onValueChange = { shellCommand = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.whud_radxa_shell_hint),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
+                    },
+                    textStyle = TextStyle(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = Brand.muted,
+                        fontSize = 11.5.sp,
+                        color = Brand.text,
+                    ),
+                    minLines = 2,
+                    maxLines = 6,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    com.openzeekr.app.ui.StudioButton(
+                        text = if (busyAction == "exec") stringResource(R.string.whud_radxa_btn_running)
+                        else stringResource(R.string.whud_radxa_btn_run_short),
+                        modifier = Modifier.weight(1f),
+                        style = com.openzeekr.app.ui.StudioButtonStyle.Primary,
+                        enabled = busyAction == null && shellCommand.isNotBlank(),
+                        busy = busyAction == "exec",
+                        onClick = {
+                            val cmd = shellCommand.trim()
+                            if (busyAction != null || cmd.isEmpty()) return@StudioButton
+                            busyAction = "exec"
+                            outputMessage = "$ $cmd\nRunning on Radxa (10.0.0.1:8765)…"
+                            scope.launch {
+                                val res = RadxaBridgeClient.execShellCommand(ctx, cmd)
+                                res.onSuccess { r ->
+                                    val statusTag = when {
+                                        r.timedOut -> "timed out"
+                                        else -> "exit ${r.exitCode}"
+                                    }
+                                    val outBody = r.output.ifBlank { "(no output)" }
+                                    outputMessage = "$ $cmd\n[$statusTag]\n$outBody"
+                                }.onFailure { err ->
+                                    outputMessage = "Exec failed: ${err.message} (requires radxa-bt-hud v3.2.1+)"
+                                }
+                                busyAction = null
+                            }
+                        },
                     )
+                    com.openzeekr.app.ui.StudioButton(
+                        text = stringResource(R.string.whud_radxa_btn_clear_short),
+                        modifier = Modifier.weight(1f),
+                        style = com.openzeekr.app.ui.StudioButtonStyle.Tonal,
+                        enabled = busyAction == null && (shellCommand.isNotBlank() || outputMessage.isNotBlank()),
+                        onClick = {
+                            shellCommand = ""
+                            outputMessage = ""
+                        },
+                    )
+                }
+            }
+
+            if (outputMessage.isNotBlank()) {
+                SelectionContainer {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brand.surface2)
+                            .padding(10.dp),
+                    ) {
+                        Text(
+                            text = outputMessage,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = Brand.muted,
+                        )
+                    }
                 }
             }
         }

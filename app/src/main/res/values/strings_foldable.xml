@@ -90,6 +90,13 @@
     <string name="whud_radxa_btn_rebooting">Rebooting…</string>
     <string name="whud_radxa_btn_usb_reset_short">Reset USB</string>
     <string name="whud_radxa_btn_usb_resetting">Resetting USB…</string>
+    <string name="whud_radxa_btn_bt_repair_short">Repair Car BT</string>
+    <string name="whud_radxa_btn_bt_repairing">Repairing BT…</string>
+    <string name="whud_radxa_btn_shell_short">Shell</string>
+    <string name="whud_radxa_shell_hint">Paste bash command (e.g. bluetoothctl devices)</string>
+    <string name="whud_radxa_btn_run_short">Run</string>
+    <string name="whud_radxa_btn_running">Running…</string>
+    <string name="whud_radxa_btn_clear_short">Clear</string>
     <!-- ===== Concise System Hub & Decluttered Copy (v4) ===== -->
     <string name="system_cat_integrations_sub">Region · Backup · Jarvis</string>
     <string name="system_cat_key_ble_connected">BLE connected</string>

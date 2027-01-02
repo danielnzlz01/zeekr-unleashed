@@ -127,4 +127,24 @@ class RadxaBridgeAndOtaTest {
         assertFalse(RadxaBridgeClient.isNonRadxaDefaultRoute(RadxaBridgeClient.DEFAULT_BASE_URL, "iface:10.0.0.42"))
         assertFalse(RadxaBridgeClient.isNonRadxaDefaultRoute("http://127.0.0.1:8765", "wifi:192.168.101.106"))
     }
+
+    @Test
+    fun parseBtRepairAndExecResponsesExtractFieldsCleanly() {
+        val bt = RadxaBridgeClient.parseBtRepairResponseJson(
+            """{"ok":true,"status":"bt_repaired","controller_mac":"AA:BB:CC:DD:EE:FF","target_mac":"2C:F8:EC:6F:10:65","paired":true,"output":"Pairing successful"}""",
+        )
+        assertTrue(bt.ok)
+        assertTrue(bt.paired)
+        assertEquals("AA:BB:CC:DD:EE:FF", bt.controllerMac)
+        assertEquals("2C:F8:EC:6F:10:65", bt.targetMac)
+        assertEquals("Pairing successful", bt.output)
+
+        val ex = RadxaBridgeClient.parseExecResponseJson(
+            """{"ok":true,"exit_code":0,"timed_out":false,"output":"Device 2C:F8:EC:6F:10:65 ZEEKR"}""",
+        )
+        assertTrue(ex.ok)
+        assertEquals(0, ex.exitCode)
+        assertFalse(ex.timedOut)
+        assertEquals("Device 2C:F8:EC:6F:10:65 ZEEKR", ex.output)
+    }
 }

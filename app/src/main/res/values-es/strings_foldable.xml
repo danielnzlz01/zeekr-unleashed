@@ -90,6 +90,13 @@
     <string name="whud_radxa_btn_rebooting">Reiniciando…</string>
     <string name="whud_radxa_btn_usb_reset_short">Reiniciar USB</string>
     <string name="whud_radxa_btn_usb_resetting">Reiniciando USB…</string>
+    <string name="whud_radxa_btn_bt_repair_short">Reparar BT Auto</string>
+    <string name="whud_radxa_btn_bt_repairing">Reparando BT…</string>
+    <string name="whud_radxa_btn_shell_short">Shell</string>
+    <string name="whud_radxa_shell_hint">Pega comando bash (ej. bluetoothctl devices)</string>
+    <string name="whud_radxa_btn_run_short">Ejecutar</string>
+    <string name="whud_radxa_btn_running">Ejecutando…</string>
+    <string name="whud_radxa_btn_clear_short">Limpiar</string>
     <!-- ===== Textos concisos para Sistema, Seguridad, Inteligente y Ajustes (v4) ===== -->
     <string name="system_cat_integrations_sub">Región · Respaldo · Jarvis</string>
     <string name="system_cat_key_ble_connected">BLE conectado</string>
